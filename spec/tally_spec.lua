@@ -78,16 +78,32 @@ describe('tally', function()
       '3 Mountain',
     })
     tally.attach(buf)
-    settle({ [0] = { '24 red sources', 'LspInlayHint' } })
+    settle({ [0] = { '[24] ', 'LspInlayHint' } })
+  end)
+
+  it('puts the total in front of the label, after the comment marker', function()
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
+      '// red sources (produces:r)',
+      '  #  (produces:r)',
+      '//count: produces:r',
+      '20 Mountain',
+    })
+    tally.attach(buf)
+    settle({ [0] = { '[20] ', 'LspInlayHint' }, [1] = { '[20] ', 'LspInlayHint' }, [2] = { '[20] ', 'LspInlayHint' } })
+    local where = {}
+    for _, m in ipairs(vim.api.nvim_buf_get_extmarks(buf, tally.ns, 0, -1, { details = true })) do
+      where[m[2]] = { m[3], m[4].virt_text_pos }
+    end
+    assert.are.same({ [0] = { 3, 'inline' }, [1] = { 5, 'inline' }, [2] = { 2, 'inline' } }, where)
   end)
 
   it('updates as the deck changes, asking only about new cards', function()
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, { '// count: produces:r', '20 Mountain' })
     tally.attach(buf)
-    settle({ [0] = { '20 cards', 'LspInlayHint' } })
+    settle({ [0] = { '[20] ', 'LspInlayHint' } })
     local before = #requests
     vim.api.nvim_buf_set_lines(buf, 1, 2, false, { '22 Mountain', '1 Island' })
-    settle({ [0] = { '22 cards', 'LspInlayHint' } })
+    settle({ [0] = { '[22] ', 'LspInlayHint' } })
     assert.are.equal(before + 1, #requests)
     assert.falsy(requests[#requests]:find('Mountain', 1, true))
   end)
@@ -97,7 +113,7 @@ describe('tally', function()
     tally.attach(buf)
     settle({
       [0] = { 'Scryfall error (bad_request): bad query', 'DiagnosticError' },
-      [1] = { '1 card', 'LspInlayHint' },
+      [1] = { '[1] ', 'LspInlayHint' },
     })
   end)
 
@@ -112,7 +128,7 @@ describe('tally', function()
     data._reset()
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, { '// count: produces:r', '20 mountain', '1 Sol Rin' })
     tally.attach(buf)
-    settle({ [0] = { '20 cards', 'LspInlayHint' } })
+    settle({ [0] = { '[20] ', 'LspInlayHint' } })
     assert.is_true(data.ready())
     assert.are.equal(1, #requests)
     assert.truthy(requests[1]:find('!"Mountain"', 1, true))
@@ -127,7 +143,7 @@ describe('tally', function()
     end)
     assert.are.equal(0, #requests)
     vim.api.nvim_buf_set_lines(buf, 0, 0, false, { '// count: produces:r' })
-    settle({ [0] = { '20 cards', 'LspInlayHint' } })
+    settle({ [0] = { '[20] ', 'LspInlayHint' } })
     vim.api.nvim_buf_set_lines(buf, 0, 1, false, {})
     settle({})
   end)
@@ -196,7 +212,7 @@ describe('tally mana symbols', function()
   it('shows next to count lines', function()
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, { '// count: t:land', '# count mana symbols', '20 Island' })
     tally.attach(buf)
-    settle({ [0] = '0 cards', [1] = 'no mana symbols' })
+    settle({ [0] = '[0] ', [1] = 'no mana symbols' })
   end)
 
   it('shows the deck size with lands and nonlands, without the sideboard', function()

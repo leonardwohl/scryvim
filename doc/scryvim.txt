@@ -133,17 +133,18 @@ after the number, such as a `*F*` foil marker, is kept.
                                                         *scryvim-count-lines*
 To keep counts in the deck, add comment lines of the form
 `// <label> (<query>)` (or `# <label> (<query>)`), which read like section
-headers. Each line shows its total at the end, named by the label
-(`40 Red sources`), or `40 cards` without one. Totals are counted like
+headers. Each line shows its total in brackets right after the comment
+marker, in front of the label, so a long query can't push it out of view.
+The total is virtual text; the buffer isn't changed. Totals are counted like
 |:Scryvim-count| without a range, and update a second after you stop
 typing, once the card data has loaded. A count still waiting for its turn
 with Scryfall (at most one search every 0.6 s) is dropped when an edit makes
-it outdated. Query errors show on their line, including
+it outdated. Query errors show at the end of their line, including
 terms Scryfall doesn't understand, such as a misspelled keyword, rather
 than counting as if the term weren't there. Example: >
-    // Removal (otag:removal)            12 Removal
-    // Red sources (produces:r)          40 Red sources
-    // (t:creature)                      18 cards
+    // [12] Removal (otag:removal)
+    // [40] Red sources (produces:r)
+    // [18] (t:creature)
 <
 The query is the parenthesized group that ends the line, so it can hold
 parentheses of its own: >
