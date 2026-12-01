@@ -6,7 +6,7 @@ Build Magic: The Gathering decks in plain-text decklists in Neovim, backed by [S
 - **Completion** of card names, through LSP, so it works with any completion engine.
 - **Mana costs** shown after each card, and **full card text** on hover (`K`), with any formats the card is banned or restricted in and whether it is a Commander Game Changer.
 - **Search** Scryfall from a popup and insert the cards you pick.
-- **Live counts** in the deck: `// Removal (otag:removal)` shows `12 Removal` at its end.
+- **Live counts** in the deck: `// Removal (otag:removal)` shows as `// [12] Removal (otag:removal)`.
 - **Sort** by mana value, with lands after spells.
 - **Preview pane** that follows the cursor and shows each card's odds of being cast on curve, and optionally its oracle tags.
 - **Statusline** text with the deck's size and mana symbols, plus a lualine component.
@@ -124,12 +124,12 @@ While a search runs, a spinner in the echo area shows how long it has taken, or 
 
 ### Count lines
 
-Comment lines that end in a Scryfall query in parentheses show a live total, so they read like section headers:
+Comment lines that end in a Scryfall query in parentheses show a live total, so they read like section headers. The total shows in brackets in front of the label (as virtual text, so the file isn't changed), where a long query can't push it out of view:
 
 ```
-// Removal (otag:removal)                     12 Removal
-# Red sources (produces:r)                    40 Red sources
-// Cheap spells ((t:instant or t:sorcery) mv<=2)   9 Cheap spells
+// [12] Removal (otag:removal)
+# [40] Red sources (produces:r)
+// [9] Cheap spells ((t:instant or t:sorcery) mv<=2)
 ```
 
 `//` and `#` both work. The query needs at least one Scryfall keyword or operator (`:`, `=`, `<`, `>`, `!`), so a comment like `// cut these (too slow)` stays a plain comment. Two special lines need no query:
