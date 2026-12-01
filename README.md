@@ -141,7 +141,7 @@ Counts leave out the sideboard and maybeboard. With the cursor on a count line, 
 
 Count lines work like definitions in a language server. On a count line (or `// count cards`), go to definition (`gd` or `vim.lsp.buf.definition()`), implementation or references (`grr`) lists the lines of the cards it counts, in your quickfix list or picker, and jumps straight there when there's only one. Going the other way, references on a card line lists the count lines that count it.
 
-`:Scryvim matches` on a count line opens a popup like search's: the counted cards with their quantities, a preview of the card under the cursor, and `<CR>` to jump to that card's line (`<C-o>` comes back).
+`:Scryvim matches` on a count line opens a popup like search's: the counted cards with their quantities, a preview of the card under the cursor, and `<CR>` to jump to that card's line (`<C-o>` comes back). Since a location picker would only preview the deck lines, your go-to keys (`gd`, `gr`, `grr`, `gri`, `gI`, wherever they're mapped) open this popup on count lines, and work as usual everywhere else. Set `count_keys` to change the keys, or `false` to keep the location list.
 
 ### Preview pane
 
@@ -198,6 +198,7 @@ Everything works without configuration. To change something, set `vim.g.scryvim`
   icons         = false,              -- Nerd Font mana icons; true, or a table of overrides
   diagnostics   = true,               -- flag unknown card names
   counts        = true,               -- live totals on count lines
+  count_keys    = { 'gd', 'gr', 'grr', 'gri', 'gI' }, -- open the count popup on count lines; false for none
   picker        = 'buffer',           -- 'auto' | 'snacks' | 'telescope' | 'fzf_lua' | 'select'
   open          = 'auto',             -- :Scryvim open: 'browser', or 'copy' the link; 'auto' copies over SSH
   search        = { max_pages = 3, prefill = true }, -- 175 cards per page; prompt starts with your last search

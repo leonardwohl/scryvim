@@ -211,4 +211,60 @@ function M.popup(bufnr, row)
   end)
 end
 
+-- What the normal-mode mapping `map` (from `maparg()`) does, as a function.
+local function run_map(map)
+  return function()
+    local keys
+    if map.callback then
+      keys = map.callback()
+      if not map.expr or map.expr == 0 then
+        return
+      end
+    elseif map.expr == 1 then
+      keys = vim.api.nvim_eval(map.rhs)
+    else
+      keys = vim.keycode(map.rhs)
+    end
+    if type(keys) == 'string' and keys ~= '' then
+      if map.replace_keycodes == 1 then
+        keys = vim.keycode(keys)
+      end
+      vim.api.nvim_feedkeys(keys, map.noremap == 1 and 'n' or 'm', false)
+    end
+  end
+end
+
+--- In deck buffer `bufnr`, make the `count_keys` that are mapped (usually
+--- to an LSP picker: go to definition, references) open the count popup on
+--- a count line, so the cards show with their previews. Elsewhere the keys
+--- do what they did. Safe to call again.
+---@param bufnr integer
+function M.wrap_keys(bufnr)
+  local keys = require('scryvim.config').get().count_keys
+  if not keys or not vim.api.nvim_buf_is_valid(bufnr) then
+    return
+  end
+  vim.api.nvim_buf_call(bufnr, function()
+    for _, lhs in ipairs(keys) do
+      local map = vim.fn.maparg(lhs, 'n', false, true)
+      if next(map) and not (map.buffer == 1 and map.desc and map.desc:find('%(scryvim count popup%)$')) then
+        local fallback = run_map(map)
+        vim.keymap.set('n', lhs, function()
+          local row = vim.api.nvim_win_get_cursor(0)[1]
+          local line = vim.api.nvim_buf_get_lines(0, row - 1, row, false)[1] or ''
+          if M.is_count(parse.parse(line)) then
+            return M.popup(vim.api.nvim_get_current_buf(), row)
+          end
+          fallback()
+        end, {
+          buffer = bufnr,
+          nowait = map.nowait == 1,
+          silent = map.silent == 1,
+          desc = (map.desc and map.desc ~= '' and map.desc .. ' ' or '') .. '(scryvim count popup)',
+        })
+      end
+    end
+  end)
+end
+
 return M

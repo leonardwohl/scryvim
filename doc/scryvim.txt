@@ -195,6 +195,14 @@ total. With more than one, they go to the quickfix list (or your picker);
 with one, the cursor jumps there. On a card line,
 |vim.lsp.buf.references()| lists the count lines that count the card.
 
+A location picker only previews the deck lines, so on a count line the
+keys you use for these open |:Scryvim-matches| instead, which previews
+each card. scryvim takes over `gd`, `gr`, `grr`, `gri` and `gI` in deck
+buffers, only where they are already mapped (by your config, a distro,
+or Neovim's defaults); elsewhere in the deck they do what they did. Set
+`count_keys` to your own list of keys, or to `false` to keep the location
+list on count lines too.
+
 :Scryvim matches                                        *:Scryvim-matches*
     On a count line or a `// count cards` line, open a popup over the deck
     cards it counts, laid out like the search results (|scryvim-results|):
@@ -347,6 +355,8 @@ wins. `setup()` is optional. Defaults: >lua
       icons         = false,    -- see |scryvim-icons|
       diagnostics   = true,
       counts        = true,     -- see |scryvim-count-lines|
+      count_keys    = { 'gd', 'gr', 'grr', 'gri', 'gI' }, -- see
+                                -- |scryvim-count-jumps|; false for none
       picker        = 'buffer', -- see below
       open          = 'auto',   -- see |:Scryvim-open|
       search        = { max_pages = 3,     -- 175 cards per page

@@ -213,4 +213,51 @@ describe(':Scryvim matches popup', function()
     assert.are.equal('scryvim: not on a count line', notified)
     assert.are.equal(origin, vim.api.nvim_get_current_win())
   end)
+
+  describe('from LSP keys', function()
+    after_each(function()
+      pcall(vim.keymap.del, 'n', 'gd', { buffer = deck })
+      pcall(vim.keymap.del, 'n', 'gr', { buffer = deck })
+      pcall(vim.keymap.del, 'n', 'gI')
+      vim.g.scryvim_test_jumped = nil
+    end)
+
+    it('opens the popup on a count line, and does what the key did elsewhere', function()
+      local picked = 0
+      vim.keymap.set('n', 'gd', function()
+        picked = picked + 1
+      end, { buffer = deck, desc = 'Goto Definition' })
+      vim.keymap.set('n', 'gI', ':let g:scryvim_test_jumped = 1<CR>', { silent = true })
+      matches.wrap_keys(deck)
+      -- Again, as on a second LspAttach: still one wrap.
+      matches.wrap_keys(deck)
+      assert.are.equal('Goto Definition (scryvim count popup)', vim.fn.maparg('gd', 'n', false, true).desc)
+      -- Not mapped before, so left alone.
+      assert.are.same({}, vim.fn.maparg('gr', 'n', false, true))
+
+      vim.api.nvim_win_set_cursor(0, { 4, 0 })
+      feed('gd')
+      assert.are.equal(1, picked)
+      feed('gI')
+      assert.are.equal(1, vim.g.scryvim_test_jumped)
+      assert.are.equal(origin, vim.api.nvim_get_current_win())
+
+      vim.api.nvim_win_set_cursor(0, { 2, 0 })
+      feed('gd')
+      local win = wait_popup()
+      assert.are.equal(1, picked)
+      assert.are.equal(3, #vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(win), 0, -1, false))
+      feed('q')
+      assert.are.equal(origin, vim.api.nvim_get_current_win())
+    end)
+
+    it('leaves the keys alone with count_keys = false', function()
+      local g = vim.g.scryvim
+      vim.g.scryvim = vim.tbl_extend('force', g, { count_keys = false })
+      vim.keymap.set('n', 'gd', '<Nop>', { buffer = deck, desc = 'mine' })
+      matches.wrap_keys(deck)
+      vim.g.scryvim = g
+      assert.are.equal('mine', vim.fn.maparg('gd', 'n', false, true).desc)
+    end)
+  end)
 end)

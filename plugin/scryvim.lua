@@ -127,7 +127,14 @@ vim.api.nvim_create_autocmd('LspAttach', {
   callback = function(args)
     local client = vim.lsp.get_client_by_id(args.data.client_id)
     local cfg = require('scryvim.config').get()
-    if not (client and client.name == 'scryvim' and cfg.inlay_hints) then
+    if not (client and client.name == 'scryvim') then
+      return
+    end
+    -- After the other LspAttach handlers have mapped their keys.
+    vim.schedule(function()
+      require('scryvim.matches').wrap_keys(args.buf)
+    end)
+    if not cfg.inlay_hints then
       return
     end
     -- Colored mana costs replace the single-color inlay hints.

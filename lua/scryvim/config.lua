@@ -11,6 +11,7 @@ local function defaults()
     icons = false,
     diagnostics = true,
     counts = true,
+    count_keys = { 'gd', 'gr', 'grr', 'gri', 'gI' },
     picker = 'buffer',
     open = 'auto',
     search = { max_pages = 3, prefill = true },
@@ -52,6 +53,11 @@ local function validate(cfg)
   vim.validate('icons', cfg.icons, { 'boolean', 'table' })
   vim.validate('diagnostics', cfg.diagnostics, 'boolean')
   vim.validate('counts', cfg.counts, 'boolean')
+  vim.validate('count_keys', cfg.count_keys, function(v)
+    return v == false or (type(v) == 'table' and vim.iter(v):all(function(k)
+      return type(k) == 'string'
+    end))
+  end, 'a list of keys, or false')
   vim.validate('picker', cfg.picker, function(v)
     return (type(v) == 'string' and PICKERS[v] ~= nil) or (type(v) == 'table' and type(v.pick) == 'function')
   end, "one of 'buffer', 'auto', 'snacks', 'telescope', 'fzf_lua', 'select', or a table with pick()")
