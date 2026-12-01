@@ -1,6 +1,7 @@
 --- Card store. The only module that knows the cache format.
 local config = require('scryvim.config')
 local http = require('scryvim.http')
+local parse = require('scryvim.parse')
 
 local M = {}
 
@@ -26,6 +27,14 @@ local state = {
   -- CACHE_FORMAT of the cards in the store, from meta.json when loaded.
   loaded_format = nil,
 }
+
+-- Card lines check names against the store to tell `Fire // Ice` from a
+-- trailing `// comment`.
+parse.set_known(function(name)
+  if state.loaded then
+    return state.byname[name:lower()] ~= nil
+  end
+end)
 
 local function notify(msg, level)
   vim.notify('scryvim: ' .. msg, level or vim.log.levels.INFO)

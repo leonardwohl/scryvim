@@ -24,6 +24,15 @@ describe('markdown', function()
     assert.is_true(data.current())
   end)
 
+  it('leaves trailing comments off card names', function()
+    local nodes = markdown.nodes({ '// Burn', '4 Lightning Bolt (M10) 146 // the best', '2 Fireball # Big' })
+    assert.are.same({ 'Lightning Bolt', 'Fireball' }, {
+      nodes[2].entries[1].name,
+      nodes[2].entries[2].name,
+    })
+    assert.are.equal('m10', nodes[2].entries[1].set)
+  end)
+
   it('groups cards under sections and the comments above them, with totals', function()
     local nodes = markdown.nodes({
       'Deck',

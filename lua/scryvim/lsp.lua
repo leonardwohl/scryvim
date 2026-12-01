@@ -208,7 +208,7 @@ function M.create(dispatchers)
     end
     local card = parse.card(line, true)
     local col = params.position.character
-    if not card or col < card.name_range[1] or (card.has_set and col > card.name_range[2]) then
+    if not card or col < card.name_range[1] or ((card.has_set or card.comment) and col > card.name_range[2]) then
       return empty
     end
     local typed = line:sub(card.name_range[1] + 1, col)

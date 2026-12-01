@@ -32,6 +32,19 @@ describe('count.entries', function()
     }, entries)
   end)
 
+  it('reads cards with trailing comments', function()
+    local entries = count.entries({
+      '20 Mountain // basics',
+      '4 Lightning Bolt (M10) 146 // Burn (otag:burn)',
+      '1 Delver of Secrets # flip early',
+    }, lookup)
+    assert.are.same({
+      { name = 'Mountain', count = 20, rows = { 1 } },
+      { name = 'Lightning Bolt', count = 4, rows = { 2 } },
+      { name = 'Delver of Secrets // Insectile Aberration', count = 1, rows = { 3 } },
+    }, entries)
+  end)
+
   it('skips Sideboard, Maybeboard and SB: lines unless asked for all', function()
     local lines = {
       '4 Lightning Bolt',
