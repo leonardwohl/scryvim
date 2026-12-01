@@ -205,6 +205,14 @@ function M.pane()
   require('scryvim.pane').toggle()
 end
 
+--- Open a popup over the deck cards that the count line under the cursor
+--- counts, each with a preview of its card. <CR> jumps to the card's line.
+---@param bufnr? integer
+---@param row? integer
+function M.matches(bufnr, row)
+  require('scryvim.matches').popup(buf(bufnr), row or vim.api.nvim_win_get_cursor(0)[1])
+end
+
 --- Open the card on the cursor line on Scryfall in the browser.
 ---@param bufnr? integer
 ---@param row? integer
@@ -467,6 +475,9 @@ M.subcommands = {
   pane = function()
     M.pane()
   end,
+  matches = function()
+    M.matches()
+  end,
   open = function()
     M.open()
   end,
@@ -498,7 +509,7 @@ function M.command(o)
   local fn = sub and M.subcommands[sub]
   if not fn then
     vim.notify(
-      'scryvim: usage: :Scryvim {search|sort|count|mana|pane|open|printing|render|update|info}',
+      'scryvim: usage: :Scryvim {search|sort|count|mana|matches|pane|open|printing|render|update|info}',
       vim.log.levels.ERROR
     )
     return

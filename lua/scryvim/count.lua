@@ -126,15 +126,16 @@ local function sync()
   end
 end
 
---- Deck entries in `lines`, quantities summed per card. Without `all`,
---- Sideboard and Maybeboard sections and `SB:` lines are skipped.
+--- Deck entries in `lines`, quantities summed per card, with the indexes
+--- into `lines` of the card's lines in `rows`. Without `all`, Sideboard and
+--- Maybeboard sections and `SB:` lines are skipped.
 ---@param lines string[]
 ---@param lookup fun(name: string): table|nil
 ---@param all? boolean
----@return { name: string, count: integer }[]
+---@return { name: string, count: integer, rows: integer[] }[]
 function M.entries(lines, lookup, all)
   local out, byname, side = {}, {}, false
-  for _, line in ipairs(lines) do
+  for i, line in ipairs(lines) do
     local p = parse.parse(line)
     if p.kind == 'section' then
       side = parse.SIDE_SECTIONS[p.name:lower()] or false
@@ -144,11 +145,12 @@ function M.entries(lines, lookup, all)
       local key = name:lower()
       local e = byname[key]
       if not e then
-        e = { name = name, count = 0 }
+        e = { name = name, count = 0, rows = {} }
         byname[key] = e
         out[#out + 1] = e
       end
       e.count = e.count + p.count
+      e.rows[#e.rows + 1] = i
     end
   end
   return out

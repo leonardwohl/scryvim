@@ -315,3 +315,136 @@ describe('lsp with type_colors', function()
     assert.is_nil(at(0, 1))
   end)
 end)
+
+-- From count lines to the cards they count (scryvim.matches), and back.
+local COUNT_LINES = {
+  'Deck',
+  '// Instants (t:instant)',
+  '// count cards',
+  '4 Lightning Bolt',
+  '2 Counterspell',
+  '3 Island',
+  '1 Wrath of God',
+  '  1x lightning bolt',
+  '// just a comment',
+  '// count mana symbols',
+  '',
+  'Sideboard',
+  '2 Counterspell',
+}
+
+describe('count locations over LSP', function()
+  local count = require('scryvim.count')
+  local http = require('scryvim.http')
+  local orig = http.get_json
+  local buf, client_id
+
+  -- Scryfall stand-in for `t:instant`.
+  local function serve()
+    http.get_json = function(url, cb)
+      local query = vim.uri_decode(url:match('q=(.*)$'))
+      local found = {}
+      for name in query:gmatch('!"(.-)"') do
+        if name == 'Lightning Bolt' or name == 'Counterspell' then
+          found[#found + 1] = { name = name }
+        end
+      end
+      vim.schedule(function()
+        cb(nil, { object = 'list', data = found })
+      end)
+    end
+  end
+
+  local function request(method, line, character)
+    local res = vim.lsp.get_client_by_id(client_id):request_sync(method, {
+      textDocument = { uri = vim.uri_from_bufnr(buf) },
+      position = { line = line, character = character or 0 },
+      context = { includeDeclaration = true },
+    }, 5000, buf)
+    assert(res, 'no response to ' .. method)
+    return res.err, res.result
+  end
+
+  local function lines_of(result)
+    return vim.tbl_map(function(loc)
+      return loc.range.start.line
+    end, result or {})
+  end
+
+  setup(function()
+    helpers.block_network()
+    helpers.load_fixture()
+    buf = vim.api.nvim_create_buf(true, false)
+    vim.api.nvim_buf_set_name(buf, vim.fn.tempname() .. '.deck')
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, COUNT_LINES)
+    client_id = assert(vim.lsp.start({
+      name = 'scryvim-counts',
+      cmd = function(dispatchers)
+        return require('scryvim.lsp').create(dispatchers)
+      end,
+    }, { bufnr = buf }))
+    assert(vim.wait(5000, function()
+      local client = vim.lsp.get_client_by_id(client_id)
+      return client ~= nil and client.initialized == true
+    end))
+  end)
+
+  teardown(function()
+    vim.lsp.get_client_by_id(client_id):stop(true)
+  end)
+
+  before_each(function()
+    count._reset()
+    serve()
+  end)
+
+  after_each(function()
+    http.get_json = orig
+  end)
+
+  it('advertises definition, implementation and references', function()
+    local caps = vim.lsp.get_client_by_id(client_id).server_capabilities
+    assert.is_true(caps.definitionProvider)
+    assert.is_true(caps.implementationProvider)
+    assert.is_true(caps.referencesProvider)
+  end)
+
+  it('goes from a count line to the names of the cards it counts', function()
+    for _, method in ipairs({ 'textDocument/definition', 'textDocument/implementation', 'textDocument/references' }) do
+      local err, result = request(method, 1, 5)
+      assert.is_nil(err, method)
+      assert.are.same({ 3, 4, 7 }, lines_of(result), method)
+    end
+    local _, result = request('textDocument/definition', 1)
+    assert.are.same({ start = { line = 7, character = 5 }, ['end'] = { line = 7, character = 19 } }, result[3].range)
+    assert.are.equal(vim.uri_from_bufnr(buf), result[1].uri)
+  end)
+
+  it('goes from a count cards line to every main-deck card', function()
+    local _, result = request('textDocument/definition', 2)
+    assert.are.same({ 3, 4, 5, 6, 7 }, lines_of(result))
+  end)
+
+  it('has no definition elsewhere', function()
+    local err, result = request('textDocument/definition', 3)
+    assert.is_nil(err)
+    assert.is_nil(result)
+  end)
+
+  it('finds the count lines that count a card, as its references', function()
+    local _, result = request('textDocument/references', 4)
+    assert.are.same({ 1, 2 }, lines_of(result))
+    _, result = request('textDocument/references', 5)
+    assert.are.same({ 2 }, lines_of(result))
+  end)
+
+  it('answers a failed count with an error', function()
+    http.get_json = function(_, cb)
+      vim.schedule(function()
+        cb('HTTP 503')
+      end)
+    end
+    local err = request('textDocument/definition', 1)
+    assert.truthy(err and err.message:find('HTTP 503', 1, true))
+  end)
+end)

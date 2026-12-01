@@ -185,6 +185,24 @@ maybeboard are left out. The split shows once card data is loaded: >
 <
 They also turn off with `counts = false`.
 
+                                                       *scryvim-count-jumps*
+Count lines and `// count cards` lines act as definitions for the LSP
+location requests (|scryvim-lsp|). With the cursor on one,
+|vim.lsp.buf.definition()| (`gd` in many configs),
+|vim.lsp.buf.implementation()| (|gri|) and |vim.lsp.buf.references()|
+(|grr|) list the lines of the cards it counts, the same cards as its
+total. With more than one, they go to the quickfix list (or your picker);
+with one, the cursor jumps there. On a card line,
+|vim.lsp.buf.references()| lists the count lines that count the card.
+
+:Scryvim matches                                        *:Scryvim-matches*
+    On a count line or a `// count cards` line, open a popup over the deck
+    cards it counts, laid out like the search results (|scryvim-results|):
+    one line per card line, with its quantity, and a preview of the card
+    under the cursor. <CR> jumps to that card's line, through the
+    |jumplist|, so |CTRL-O| comes back; `q` or <Esc> closes. Uses the
+    built-in popup whatever `picker` is set to.
+
 :Scryvim pane                                              *:Scryvim-pane*
     Toggle the preview pane, a split on the right of the tab that follows
     the cursor in deck windows:
@@ -285,6 +303,7 @@ scryvim defines no default keymaps. These are provided:
     <Plug>(scryvim-pane)      normal mode               *<Plug>(scryvim-pane)*
     <Plug>(scryvim-open)      normal mode               *<Plug>(scryvim-open)*
     <Plug>(scryvim-printing)  normal mode           *<Plug>(scryvim-printing)*
+    <Plug>(scryvim-matches)   normal mode            *<Plug>(scryvim-matches)*
 
 Example: >lua
     vim.keymap.set('n', '<leader>ms', '<Plug>(scryvim-search)')
@@ -292,6 +311,7 @@ Example: >lua
     vim.keymap.set('n', '<leader>mp', '<Plug>(scryvim-pane)')
     vim.keymap.set('n', '<leader>mf', '<Plug>(scryvim-open)')
     vim.keymap.set('n', '<leader>mP', '<Plug>(scryvim-printing)')
+    vim.keymap.set('n', '<leader>mm', '<Plug>(scryvim-matches)')
 <
 ==============================================================================
 5. LSP FEATURES                                                  *scryvim-lsp*
@@ -305,6 +325,9 @@ scryvim runs an in-process language server named `scryvim`, enabled for the
   (|vim.lsp.buf.hover()|),
 - mana costs as inlay hints (|lsp-inlay_hint|),
 - a "Sort by mana value" code action (|vim.lsp.buf.code_action()|),
+- definition, implementation and references from count lines to the cards
+  they count, and references from a card to its count lines
+  (|scryvim-count-jumps|),
 - warnings for unknown card names (|vim.diagnostic|),
 - with `type_colors` on, card names colored by card type
   (|lsp-semantic_tokens|, see |scryvim-type-colors|).
@@ -473,6 +496,9 @@ require('scryvim').count({query}, {buf}, {first}, {last})
 require('scryvim').mana({buf}, {first}, {last})
                                           Same as |:Scryvim-mana|; 1-based
                                           inclusive lines.
+require('scryvim').matches({buf}, {row})  Same as |:Scryvim-matches|;
+                                          {row} is 1-based, the cursor line
+                                          by default.
 require('scryvim').pane()                 Same as |:Scryvim-pane|.
 require('scryvim').printing({buf}, {row})  Same as |:Scryvim-printing|;
                                           {row} is 1-based, the cursor line

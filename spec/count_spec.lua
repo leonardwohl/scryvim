@@ -25,10 +25,10 @@ describe('count.entries', function()
       'Mystery Card',
     }, lookup)
     assert.are.same({
-      { name = 'Mountain', count = 20 },
-      { name = 'Lightning Bolt', count = 6 },
-      { name = 'Delver of Secrets // Insectile Aberration', count = 1 },
-      { name = 'Mystery Card', count = 1 },
+      { name = 'Mountain', count = 20, rows = { 2 } },
+      { name = 'Lightning Bolt', count = 6, rows = { 3, 4 } },
+      { name = 'Delver of Secrets // Insectile Aberration', count = 1, rows = { 5 } },
+      { name = 'Mystery Card', count = 1, rows = { 8 } },
     }, entries)
   end)
 
@@ -42,13 +42,13 @@ describe('count.entries', function()
       '1 Delver of Secrets',
     }
     assert.are.same({
-      { name = 'Lightning Bolt', count = 4 },
-      { name = 'Delver of Secrets // Insectile Aberration', count = 1 },
+      { name = 'Lightning Bolt', count = 4, rows = { 1 } },
+      { name = 'Delver of Secrets // Insectile Aberration', count = 1, rows = { 6 } },
     }, count.entries(lines, lookup))
     assert.are.same({
-      { name = 'Lightning Bolt', count = 4 },
-      { name = 'Mountain', count = 5 },
-      { name = 'Delver of Secrets // Insectile Aberration', count = 1 },
+      { name = 'Lightning Bolt', count = 4, rows = { 1 } },
+      { name = 'Mountain', count = 5, rows = { 2, 4 } },
+      { name = 'Delver of Secrets // Insectile Aberration', count = 1, rows = { 6 } },
     }, count.entries(lines, lookup, true))
   end)
 end)

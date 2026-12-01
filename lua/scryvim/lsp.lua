@@ -2,6 +2,7 @@
 local config = require('scryvim.config')
 local data = require('scryvim.data')
 local icons = require('scryvim.icons')
+local matches = require('scryvim.matches')
 local parse = require('scryvim.parse')
 local render = require('scryvim.render')
 local sort = require('scryvim.sort')
@@ -10,6 +11,10 @@ local types = require('scryvim.types')
 local M = {}
 
 M.DIAGNOSTIC_DEBOUNCE_MS = 200
+
+--- Returned by a handler that answers later, through the `reply` it is
+--- passed.
+local ASYNC = {}
 
 M.STAGE_MESSAGES = {
   checking = 'Checking Scryfall for new card data',
@@ -169,6 +174,11 @@ function M.create(dispatchers)
       -- twice.
       inlayHintProvider = not colored,
       codeActionProvider = { codeActionKinds = { 'refactor.rewrite' } },
+      -- From a count line, the deck cards it counts; references from a card
+      -- line, the count lines that count it.
+      definitionProvider = true,
+      implementationProvider = true,
+      referencesProvider = true,
     }
     if config.get().type_colors then
       capabilities.semanticTokensProvider = {
@@ -277,6 +287,55 @@ function M.create(dispatchers)
     return { data = out }
   end
 
+  -- The lines of the cards that the count line under the cursor counts.
+  local function count_locations(params, reply)
+    local uri = params.textDocument.uri
+    local lines = docs[uri]
+    if not lines then
+      return nil
+    end
+    matches.find(lines, params.position.line + 1, function(err, found)
+      if err then
+        return reply({ code = vim.lsp.protocol.ErrorCodes.RequestFailed, message = 'scryvim: ' .. err })
+      end
+      if not found then
+        return reply(nil, nil)
+      end
+      local out = {}
+      for _, m in ipairs(found) do
+        out[#out + 1] = { uri = uri, range = range(m.row - 1, m.name_range[1], m.name_range[2]) }
+      end
+      reply(nil, out)
+    end)
+    return ASYNC
+  end
+
+  handlers['textDocument/definition'] = count_locations
+  handlers['textDocument/implementation'] = count_locations
+
+  handlers['textDocument/references'] = function(params, reply)
+    local uri = params.textDocument.uri
+    local lines = docs[uri]
+    if not lines then
+      return nil
+    end
+    local row = params.position.line + 1
+    if matches.is_count(parse.parse(lines[row] or '')) then
+      return count_locations(params, reply)
+    end
+    matches.counting(lines, row, function(rows)
+      if not rows then
+        return reply(nil, nil)
+      end
+      local out = {}
+      for _, r in ipairs(rows) do
+        out[#out + 1] = { uri = uri, range = range(r - 1, 0, #lines[r]) }
+      end
+      reply(nil, out)
+    end)
+    return ASYNC
+  end
+
   handlers['textDocument/codeAction'] = function(params)
     local uri = params.textDocument.uri
     local lines = docs[uri]
@@ -377,11 +436,19 @@ function M.create(dispatchers)
           local err = { code = vim.lsp.protocol.ErrorCodes.MethodNotFound, message = 'unsupported: ' .. method }
           return callback(err, nil, id)
         end
-        local ok, result = pcall(handler, params)
-        if ok then
-          callback(nil, result, id)
-        else
-          callback({ code = vim.lsp.protocol.ErrorCodes.InternalError, message = tostring(result) }, nil, id)
+        local replied = false
+        local function reply(err, result)
+          if replied or closing then
+            return
+          end
+          replied = true
+          callback(err, result, id)
+        end
+        local ok, result = pcall(handler, params, reply)
+        if not ok then
+          reply({ code = vim.lsp.protocol.ErrorCodes.InternalError, message = tostring(result) })
+        elseif result ~= ASYNC then
+          reply(nil, result)
         end
       end)
       return true, id
