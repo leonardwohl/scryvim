@@ -93,6 +93,7 @@ SB: 2 Duress
 | `:[range]Scryvim sort`          | Sort by mana value: the block under the cursor, or the range |
 | `:[range]Scryvim count <query>` | Count the cards matching a Scryfall query                    |
 | `:[range]Scryvim mana`          | Count mana symbols in mana costs, by color                   |
+| `:Scryvim matches`              | Pop up the cards the count line under the cursor counts      |
 | `:Scryvim pane`                 | Toggle the preview pane                                      |
 | `:Scryvim open`                 | Open the card under the cursor on Scryfall in the browser    |
 | `:Scryvim printing`             | Pick a printing of the card under the cursor                 |
@@ -110,6 +111,7 @@ vim.keymap.set({ 'n', 'x' }, '<leader>mo', '<Plug>(scryvim-sort)')
 vim.keymap.set('n', '<leader>mp', '<Plug>(scryvim-pane)')
 vim.keymap.set('n', '<leader>mf', '<Plug>(scryvim-open)')
 vim.keymap.set('n', '<leader>mP', '<Plug>(scryvim-printing)')
+vim.keymap.set('n', '<leader>mm', '<Plug>(scryvim-matches)')
 ```
 
 `:Scryvim open` opens the card on the line on Scryfall with `vim.ui.open()`: the exact printing for `(M10) 146`, a search in that set for `[M10]`, and otherwise a search for the exact name (`!"Lightning Bolt"`). Over SSH a browser on the remote host wouldn't reach you, so it copies the link to your local clipboard instead, through your terminal (OSC 52). Set `open = 'browser'` or `open = 'copy'` to always do one or the other.
@@ -136,6 +138,10 @@ Comment lines that end in a Scryfall query in parentheses show a live total, so 
 - `// count cards` shows `60 cards  24 lands  36 nonlands`.
 
 Counts leave out the sideboard and maybeboard. With the cursor on a count line, `:Scryvim sort` gathers the cards it counts under it.
+
+Count lines work like definitions in a language server. On a count line (or `// count cards`), go to definition (`gd` or `vim.lsp.buf.definition()`), implementation or references (`grr`) lists the lines of the cards it counts, in your quickfix list or picker, and jumps straight there when there's only one. Going the other way, references on a card line lists the count lines that count it.
+
+`:Scryvim matches` on a count line opens a popup like search's: the counted cards with their quantities, a preview of the card under the cursor, and `<CR>` to jump to that card's line (`<C-o>` comes back).
 
 ### Preview pane
 

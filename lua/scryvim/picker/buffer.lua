@@ -84,6 +84,10 @@ end
 --- Open the popup over `items`. Returns a handle whose `append(cards,
 --- loading)` adds later pages of results; `opts.loading` marks the title
 --- while more are on the way.
+---
+--- `opts.title` replaces the title made from `opts.prompt`, `opts.hint` the
+--- key hints in the footer, and `opts.single` turns marking off, so <CR>
+--- always chooses the card under the cursor.
 function M.pick(items, opts)
   local origin = vim.api.nvim_get_current_win()
   items = vim.list_extend({}, items)
@@ -101,11 +105,14 @@ function M.pick(items, opts)
   local count = 0
 
   local function footer()
-    local hint = ' <Tab> mark · <CR> add · q close '
+    local hint = opts.hint or ' <Tab> mark · <CR> add · q close '
     return count > 0 and (' %d marked ·%s'):format(count, hint) or hint
   end
 
   local function title(loading)
+    if opts.title then
+      return opts.title
+    end
     return (' %s (%d%s) '):format(opts.prompt, #items, loading and '…' or '')
   end
 
@@ -225,27 +232,33 @@ function M.pick(items, opts)
     end
   end
 
-  map('n', '<Tab>', mark_and_move(1), 'Mark card and move down')
-  map('n', '<S-Tab>', mark_and_move(-1), 'Mark card and move up')
-  map('x', '<Tab>', function()
-    local first, last = visual_range()
-    for row = first, last do
-      toggle(row)
-    end
-    update_footer()
-  end, 'Mark cards')
-  map('n', '<CR>', function()
-    local rows = marked_rows()
-    choose(#rows > 0 and rows or { vim.api.nvim_win_get_cursor(list_win)[1] })
-  end, 'Add marked cards, or the card under the cursor')
-  map('x', '<CR>', function()
-    local first, last = visual_range()
-    local rows = {}
-    for row = first, last do
-      rows[#rows + 1] = row
-    end
-    choose(rows)
-  end, 'Add selected cards')
+  if opts.single then
+    map('n', '<CR>', function()
+      choose({ vim.api.nvim_win_get_cursor(list_win)[1] })
+    end, 'Choose the card under the cursor')
+  else
+    map('n', '<Tab>', mark_and_move(1), 'Mark card and move down')
+    map('n', '<S-Tab>', mark_and_move(-1), 'Mark card and move up')
+    map('x', '<Tab>', function()
+      local first, last = visual_range()
+      for row = first, last do
+        toggle(row)
+      end
+      update_footer()
+    end, 'Mark cards')
+    map('n', '<CR>', function()
+      local rows = marked_rows()
+      choose(#rows > 0 and rows or { vim.api.nvim_win_get_cursor(list_win)[1] })
+    end, 'Add marked cards, or the card under the cursor')
+    map('x', '<CR>', function()
+      local first, last = visual_range()
+      local rows = {}
+      for row = first, last do
+        rows[#rows + 1] = row
+      end
+      choose(rows)
+    end, 'Add selected cards')
+  end
   map('n', 'q', close, 'Close')
   map('n', '<Esc>', close, 'Close')
 

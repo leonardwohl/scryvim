@@ -19,7 +19,7 @@ vim.api.nvim_create_user_command('Scryvim', scryvim.command, {
   nargs = '+',
   range = true,
   complete = scryvim.complete,
-  desc = 'scryvim: search | sort | count | mana | pane | open | printing | render | update | info',
+  desc = 'scryvim: search | sort | count | mana | matches | pane | open | printing | render | update | info',
 })
 
 vim.keymap.set('n', '<Plug>(scryvim-search)', function()
@@ -33,6 +33,9 @@ vim.keymap.set('x', '<Plug>(scryvim-sort)', function()
   vim.api.nvim_feedkeys(vim.keycode('<Esc>'), 'nx', false)
   scryvim.sort(0, math.min(a, b), math.max(a, b))
 end, { desc = 'scryvim: sort selection by mana value' })
+vim.keymap.set('n', '<Plug>(scryvim-matches)', function()
+  scryvim.matches()
+end, { desc = 'scryvim: list the cards a count line counts' })
 vim.keymap.set('n', '<Plug>(scryvim-pane)', function()
   scryvim.pane()
 end, { desc = 'scryvim: toggle the preview pane' })
