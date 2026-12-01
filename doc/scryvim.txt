@@ -73,6 +73,12 @@ after the number, such as a `*F*` foil marker, is kept.
     clears it, see `search.prefill`). Chosen cards increment an existing line's count, or are inserted as
     `1 <name>` below the cursor.
 
+    Until the results arrive, a spinner in the echo area shows the query
+    and how long the search has taken. After Scryfall's rate limit was hit
+    (HTTP 429), searches wait 30 s before asking again, and the spinner
+    counts that wait down. Searches go ahead of count lines still waiting
+    their turn with Scryfall.
+
                                                             *scryvim-results*
     The results popup is an ordinary normal-mode buffer, one card per line,
     with the card under the cursor previewed beside it. Move with `j`, `k`,

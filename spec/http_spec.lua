@@ -119,4 +119,39 @@ describe('http', function()
     vim.notify, http.BACKOFF_MS = orig_notify, orig_backoff
     assert.is_true(calls[2].t - calls[1].t >= 990)
   end)
+
+  it('reports how long the queue rests after a 429', function()
+    local orig_notify, orig_backoff = vim.notify, http.BACKOFF_MS
+    vim.notify = function() end
+    http.BACKOFF_MS = 5000
+    local url = 'https://api.scryfall.com/cards/search?q=a'
+    assert.are.equal(0, http.backoff_ms(url))
+    respond('{"object":"error","code":"rate_limited","status":429}\n429')
+    get(url)
+    vim.notify, http.BACKOFF_MS = orig_notify, orig_backoff
+    local left = http.backoff_ms(url)
+    assert.is_true(left > 4000 and left <= 5000)
+    -- Other endpoints aren't held.
+    assert.are.equal(0, http.backoff_ms('https://api.scryfall.com/cards/named?exact=x'))
+  end)
+
+  it('sends `first` requests ahead of queued ones, in their own order', function()
+    respond('{"object":"list","data":[]}\n200')
+    local order = {}
+    local function queue(q, first)
+      http.get_json('https://api.scryfall.com/cards/search?q=' .. q, function()
+        order[#order + 1] = q
+      end, { first = first })
+    end
+    queue('count1')
+    queue('count2')
+    queue('count3')
+    queue('search1', true)
+    queue('search2', true)
+    assert(vim.wait(5000, function()
+      return #order == 5
+    end))
+    -- count1 went out at once; the searches jump the rest.
+    assert.are.same({ 'count1', 'search1', 'search2', 'count2', 'count3' }, order)
+  end)
 end)

@@ -72,17 +72,36 @@ end
 --- Run `send` no sooner than the endpoint's minimum interval after the
 --- previous request to that endpoint. Requests queue in call order. With
 --- `wanted`, it is asked again just before sending, and `drop` runs instead
---- once it returns false.
-local function throttle(url, send, wanted, drop)
+--- once it returns false. With `first`, the request goes ahead of queued
+--- requests that lack it (still behind earlier `first` ones), so a search
+--- someone is waiting on doesn't queue behind background count lines.
+local function throttle(url, send, wanted, drop, first)
   local q = queue_for(url)
-  q.items[#q.items + 1] = { send = send, wanted = wanted, drop = drop }
+  local item = { send = send, wanted = wanted, drop = drop, first = first }
+  local at = #q.items + 1
+  if first then
+    at = 1
+    while q.items[at] and q.items[at].first do
+      at = at + 1
+    end
+  end
+  table.insert(q.items, at, item)
   pump(q)
 end
 
 -- After a 429, hold the endpoint's queue for `M.BACKOFF_MS`.
 local function back_off(url)
   local q = queue_for(url)
-  q.next_at = math.max(q.next_at, vim.uv.now() + M.BACKOFF_MS)
+  q.backoff_until = vim.uv.now() + M.BACKOFF_MS
+  q.next_at = math.max(q.next_at, q.backoff_until)
+end
+
+--- How many ms `url`'s endpoint is still resting after a 429, or 0.
+---@param url string
+---@return integer
+function M.backoff_ms(url)
+  local q = queue_for(url)
+  return math.max(0, (q.backoff_until or 0) - vim.uv.now())
 end
 
 --- Overridable for tests.
@@ -116,10 +135,11 @@ end
 --- `warnings` about ignored query terms).
 ---
 --- With `opts.wanted`, the request is dropped unsent (`cb(M.DROPPED)`) if
---- it returns false by the time the request's turn comes.
+--- it returns false by the time the request's turn comes. With
+--- `opts.first`, it skips ahead of queued requests without it.
 ---@param url string
 ---@param cb fun(err: string|nil, obj: table|nil)
----@param opts? { wanted?: fun(): boolean }
+---@param opts? { wanted?: fun(): boolean, first?: boolean }
 function M.get_json(url, cb, opts)
   local function send()
     M._system(
@@ -155,7 +175,7 @@ function M.get_json(url, cb, opts)
     vim.schedule(function()
       cb(M.DROPPED)
     end)
-  end)
+  end, opts and opts.first)
 end
 
 --- Download `url` to `path`. `cb(err)` runs on the main loop.

@@ -3,6 +3,7 @@ local build = require('scryvim.build')
 local config = require('scryvim.config')
 local http = require('scryvim.http')
 local parse = require('scryvim.parse')
+local progress = require('scryvim.progress')
 local render = require('scryvim.render')
 
 local M = {}
@@ -134,6 +135,8 @@ function M.fetch(query, max_pages, cb, on_page, strip_card)
     return out
   end
 
+  -- Someone is waiting on these, so they go ahead of queued count lines.
+  local first_in_line = { first = true }
   http.get_json(http.SEARCH_URL .. http.urlencode(query), function(err, first)
     if err then
       return finish(err)
@@ -160,9 +163,9 @@ function M.fetch(query, max_pages, cb, on_page, strip_card)
         if pending == 0 then
           finish(failed)
         end
-      end)
+      end, first_in_line)
     end
-  end)
+  end, first_in_line)
 end
 
 local function front_face(card)
@@ -337,7 +340,16 @@ function M.search(query)
   active = s
   local bufnr = vim.api.nvim_get_current_buf()
   local row = vim.api.nvim_win_get_cursor(0)[1]
-  vim.notify('scryvim: searching Scryfall for ' .. query .. '…', vim.log.levels.INFO)
+  -- Until results arrive: Scryfall can take a while, and after a 429 the
+  -- search waits out the rate limit first.
+  local stop_progress = progress.start(function(elapsed)
+    local wait = http.backoff_ms(http.SEARCH_URL)
+    if wait > 0 then
+      return ('scryvim: Scryfall rate limit hit, searching for %s in %ds'):format(query, math.ceil(wait / 1000))
+    end
+    local text = 'scryvim: searching Scryfall for ' .. query .. '…'
+    return elapsed >= 1000 and ('%s %ds'):format(text, math.floor(elapsed / 1000)) or text
+  end)
   local adapter = M.adapter(cfg.picker)
   -- Mark results already in the deck. Counted once, as the search starts.
   local counts = M.deck_counts(bufnr)
@@ -362,6 +374,7 @@ function M.search(query)
   -- of results and take the rest as they arrive.
   local on_page = adapter.streams
     and function(cards, info)
+      stop_progress()
       deliver(s, function()
         if s.handle then
           s.handle.append(cards, not info.last)
@@ -371,6 +384,7 @@ function M.search(query)
       end)
     end
   M.fetch(query, cfg.search.max_pages, function(err, cards)
+    stop_progress()
     deliver(s, function()
       if err then
         vim.notify('scryvim: search failed: ' .. err, vim.log.levels.WARN)
