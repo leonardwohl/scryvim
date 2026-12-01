@@ -213,4 +213,56 @@ describe('results popup', function()
     assert.are.equal(list.row, preview.row)
     assert.is_true(preview.col > list.col + list.width)
   end)
+
+  it('gives a stacked preview the room, keeping a few results', function()
+    vim.o.columns, vim.o.lines = 100, 40
+    local list, preview = results.layout()
+    assert.are.equal(results.LIST_ROWS, list.height)
+    assert.are.equal(list.row + list.height + 2, preview.row)
+    local inner = list.height + preview.height
+    assert.is_true(preview.height > list.height)
+    -- A card that fits leaves the list alone.
+    list = results.layout(preview.height)
+    assert.are.equal(results.LIST_ROWS, list.height)
+    -- A longer one takes rows from the list, down to MIN_LIST_ROWS.
+    list, preview = results.layout(preview.height + 2)
+    assert.are.equal(results.LIST_ROWS - 2, list.height)
+    assert.are.equal(inner, list.height + preview.height)
+    list, preview = results.layout(100)
+    assert.are.equal(results.MIN_LIST_ROWS, list.height)
+    assert.are.equal(inner, list.height + preview.height)
+  end)
+
+  it('grows the stacked preview to fit a long card', function()
+    vim.o.columns, vim.o.lines = 100, 40
+    local long = {}
+    for i = 1, 22 do
+      long[i] = 'line ' .. i
+    end
+    local ui = results.pick(ITEMS, {
+      prompt = 'Scryfall: test',
+      format_item = function(card)
+        return card.name
+      end,
+      preview = function(card)
+        return card.name == 'Counterspell' and table.concat(long, '\n') or card.name
+      end,
+      on_choose = function() end,
+    })
+    assert.are.equal(results.LIST_ROWS, vim.api.nvim_win_get_height(ui.list_win))
+    feed('j')
+    assert.are.equal(22, vim.api.nvim_win_get_height(ui.preview_win))
+    assert.are.equal(5, vim.api.nvim_win_get_height(ui.list_win))
+    feed('j')
+    assert.are.equal(results.LIST_ROWS, vim.api.nvim_win_get_height(ui.list_win))
+    feed('q')
+  end)
+
+  it('ignores the card length side by side', function()
+    vim.o.columns, vim.o.lines = 200, 40
+    local list, preview = results.layout()
+    local list2, preview2 = results.layout(100)
+    assert.are.same(list, list2)
+    assert.are.same(preview, preview2)
+  end)
 end)

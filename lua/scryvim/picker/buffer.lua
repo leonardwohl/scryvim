@@ -32,10 +32,21 @@ local function highlight_in_deck(buf, first, cards, in_deck)
   end
 end
 
+-- Result rows the stacked layout shows. Browsing needs only a few; the
+-- rest of the popup goes to the card.
+M.LIST_ROWS = 8
+-- The stacked list never shrinks below this to fit a long card.
+M.MIN_LIST_ROWS = 3
+
 --- Window configs for the list and preview: side by side when there is room,
 --- else the preview below the list. Sizes include the borders.
+---
+--- Stacked, the list gets `LIST_ROWS` rows (fewer on short screens) and the
+--- preview the rest. `need`, the rows the shown card takes, grows the preview
+--- into the list, down to `MIN_LIST_ROWS`, so long cards still fit.
+---@param need? integer
 ---@return table list, table preview
-function M.layout()
+function M.layout(need)
   local cols, rows = vim.o.columns, vim.o.lines - vim.o.cmdheight
   local width = math.max(20, math.floor(cols * 0.9))
   local height = math.max(8, math.floor(rows * 0.8))
@@ -49,10 +60,15 @@ function M.layout()
     preview.row, preview.col = top, left + width - pw
     preview.width, preview.height = pw - 2, height - 2
   else
-    local ph = math.floor(height * 0.4)
-    list.width, list.height = width - 2, height - ph - 2
-    preview.row, preview.col = top + height - ph, left
-    preview.width, preview.height = width - 2, ph - 2
+    -- Both windows' text rows, between the four border rows.
+    local inner = height - 4
+    local lh = math.max(1, math.min(M.LIST_ROWS, math.floor(inner * 0.3)))
+    if need and need > inner - lh then
+      lh = math.max(math.min(lh, M.MIN_LIST_ROWS), inner - need)
+    end
+    list.width, list.height = width - 2, lh
+    preview.row, preview.col = top + lh + 2, left
+    preview.width, preview.height = width - 2, inner - lh
   end
   return list, preview
 end
@@ -111,6 +127,16 @@ function M.pick(items, opts)
   vim.wo[preview_win].linebreak = true
   vim.wo[preview_win].conceallevel = 2
 
+  -- Size the windows for the card in the preview. Only the stacked layout
+  -- changes: side by side, the preview already has the popup's full height.
+  local function fit()
+    local need = vim.api.nvim_win_text_height(preview_win, {}).all
+    local lc, pc = M.layout(need)
+    lc.style, pc.style = nil, nil
+    vim.api.nvim_win_set_config(list_win, lc)
+    vim.api.nvim_win_set_config(preview_win, pc)
+  end
+
   local shown
   local function show_preview()
     local row = vim.api.nvim_win_get_cursor(list_win)[1]
@@ -127,6 +153,7 @@ function M.pick(items, opts)
     pcall(vim.treesitter.start, preview_buf, 'markdown')
     colors.highlight_buf(preview_buf, opts.color)
     vim.api.nvim_win_set_cursor(preview_win, { 1, 0 })
+    fit()
   end
 
   local closed = false
@@ -235,10 +262,10 @@ function M.pick(items, opts)
   vim.api.nvim_create_autocmd('VimResized', {
     group = group,
     callback = function()
-      local lc, pc = M.layout()
-      lc.style, pc.style = nil, nil
-      vim.api.nvim_win_set_config(list_win, lc)
-      vim.api.nvim_win_set_config(preview_win, pc)
+      -- Twice: the first sizes the preview, the second measures the card
+      -- at its new width.
+      fit()
+      fit()
     end,
   })
 
