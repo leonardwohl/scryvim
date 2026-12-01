@@ -337,6 +337,44 @@ describe('picker', function()
     assert.are.same({ false, 't:instant c:r', false }, defaults)
   end)
 
+  it('shows a spinner until results arrive, and the wait after a 429', function()
+    local progress = require('scryvim.progress')
+    local http = require('scryvim.http')
+    local orig_echo, orig_fetch, orig_backoff, notify = progress._echo, picker.fetch, http.backoff_ms, vim.notify
+    local echoed, done = {}, nil
+    progress._echo = function(msg)
+      echoed[#echoed + 1] = msg
+    end
+    picker.fetch = function(_, _, cb)
+      done = cb
+    end
+    vim.notify = function() end
+    vim.g.scryvim = { picker = { pick = function() end } }
+    buffer({ '' })
+    local wait = 0
+    http.backoff_ms = function()
+      return wait
+    end
+
+    picker.search('bolt')
+    assert(vim.wait(1000, function()
+      return #echoed > 0
+    end))
+    assert.truthy(echoed[#echoed]:find('searching Scryfall for bolt', 1, true))
+    wait = 24500
+    local n = #echoed
+    assert(vim.wait(1000, function()
+      return #echoed > n
+    end))
+    assert.truthy(echoed[#echoed]:find('rate limit hit, searching for bolt in 25s', 1, true))
+    done(nil, { card('Lightning Bolt') })
+    assert.is_false(progress.running())
+    assert.are.equal('', echoed[#echoed])
+
+    progress._echo, picker.fetch, http.backoff_ms, vim.notify = orig_echo, orig_fetch, orig_backoff, notify
+    vim.g.scryvim = nil
+  end)
+
   describe('while a search is in flight', function()
     local orig_input, orig_fetch, notify
     local fetches, input_cb, picks

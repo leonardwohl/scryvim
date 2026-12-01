@@ -118,6 +118,8 @@ vim.keymap.set('n', '<leader>mP', '<Plug>(scryvim-printing)')
 
 The results popup is a normal buffer: move with `j`/`k` or any motion, search with `/`, mark cards with `<Tab>` (or a visual selection), add them with `<CR>`, close with `q`. Cards already in the deck show how many copies it has (`4x`), and adding one bumps its count. Set `picker = 'auto'` to use your fuzzy picker instead.
 
+While a search runs, a spinner in the echo area shows how long it has taken, or counts down the wait after Scryfall's rate limit was hit. Searches go ahead of count lines still waiting their turn with Scryfall.
+
 ### Count lines
 
 Comment lines that end in a Scryfall query in parentheses show a live total, so they read like section headers:
