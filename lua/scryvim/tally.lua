@@ -1,7 +1,8 @@
 --- Saved counts in the deck file: `// <label> (<query>)` comment lines (or
 --- the older `// count <label>: <query>`) show how many deck cards match
---- their query, refreshed as the deck changes. The optional label names the
---- total: `40 red sources`.
+--- their query, refreshed as the deck changes. The total shows in front of
+--- the label, right after the comment marker: `// [40] Red sources (...)`,
+--- so a long query can't push it out of view.
 --- `// count mana symbols` lines show the deck's mana symbols by type, and
 --- `// count cards` lines the deck's size.
 local attach = require('scryvim.attach')
@@ -36,12 +37,19 @@ function M.cards(entries)
   return cards_text(count.stats(entries, data.ready() and data.get or nil))
 end
 
-local function mark(buf, row, virt_text)
-  vim.api.nvim_buf_set_extmark(buf, M.ns, row, 0, {
+local function mark(buf, row, virt_text, col)
+  vim.api.nvim_buf_set_extmark(buf, M.ns, row, col or 0, {
     virt_text = virt_text,
-    virt_text_pos = 'eol',
+    virt_text_pos = col and 'inline' or 'eol',
     hl_mode = 'combine',
   })
+end
+
+-- Byte column just past the comment marker and its spaces, where a count
+-- line's total goes.
+local function label_col(line)
+  local col = line:match('^%s*//%s*()') or line:match('^%s*#%s*()')
+  return col - 1
 end
 
 -- Recount every count line in `buf`. `current()` turns false once the
@@ -52,7 +60,7 @@ local function render(buf, current)
   for i, line in ipairs(lines) do
     local p = parse.parse(line)
     if p.count == 'query' then
-      rows[#rows + 1] = { row = i - 1, query = p.query, label = p.label }
+      rows[#rows + 1] = { row = i - 1, col = label_col(line), query = p.query }
     elseif p.count == 'mana' then
       mana_rows[#mana_rows + 1] = i - 1
     elseif p.count == 'cards' then
@@ -87,10 +95,7 @@ local function render(buf, current)
       elseif res.err then
         mark(buf, row.row, { { res.err, 'DiagnosticError' } })
       else
-        local total = res.result.total
-        mark(buf, row.row, {
-          { ('%d %s'):format(total, row.label or (total == 1 and 'card' or 'cards')), 'LspInlayHint' },
-        })
+        mark(buf, row.row, { { ('[%d] '):format(res.result.total), 'LspInlayHint' } }, row.col)
       end
     end
     if mana then
