@@ -183,6 +183,11 @@ describe('printings', function()
     assert.are.equal('SB: 2 Lightning Bolt (M10) 146', printings.set_line('SB: 2 Lightning Bolt [LEA]', bolt))
     assert.are.equal('1 Lightning Bolt (M10) 146 *F*', printings.set_line('1 Lightning Bolt (LEA) 161 *F*', bolt))
     assert.are.equal('1 Lightning Bolt (M10) 146 *F*', printings.set_line('1 Lightning Bolt (LEA) *F*', bolt))
+    assert.are.equal('4 Lightning Bolt (M10) 146 // the best', printings.set_line('4 Lightning Bolt // the best', bolt))
+    assert.are.equal(
+      '4 Lightning Bolt (M10) 146 *F* // the best',
+      printings.set_line('4 Lightning Bolt (LEA) 161 *F* // the best', bolt)
+    )
   end)
 
   it('marks the line printing in the list', function()

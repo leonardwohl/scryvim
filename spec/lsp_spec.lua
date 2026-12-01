@@ -85,6 +85,25 @@ describe('lsp', function()
     vim.api.nvim_buf_set_lines(buf, 1, 2, false, { LINES[2] })
   end)
 
+  it('completes the name before a trailing comment, and not inside it', function()
+    vim.api.nvim_buf_set_lines(buf, 1, 2, false, { '4 Lightn // Burn it' })
+    local item = request('textDocument/completion', pos(1, 5)).items[1]
+    assert.are.equal('Lightning Bolt', item.label)
+    assert.are.same({ start = { line = 1, character = 2 }, ['end'] = { line = 1, character = 8 } }, item.textEdit.range)
+    assert.are.same({}, request('textDocument/completion', pos(1, 15)).items)
+    vim.api.nvim_buf_set_lines(buf, 1, 2, false, { LINES[2] })
+  end)
+
+  it('knows a split card from a capitalized trailing comment', function()
+    local parse = require('scryvim.parse')
+    assert.are.equal('Fire // Ice', parse.parse('1 Fire // Ice // Flexible').name)
+    assert.are.equal('Delver of Secrets', parse.parse('4 Delver of Secrets // Flip early').name)
+    assert.are.equal(
+      'Delver of Secrets // Insectile Aberration',
+      parse.parse('4 Delver of Secrets // Insectile Aberration // Flip early').name
+    )
+  end)
+
   it('renders hover markdown', function()
     local result = request('textDocument/hover', pos(1, 5))
     assert.are.equal('markdown', result.contents.kind)

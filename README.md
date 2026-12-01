@@ -73,7 +73,7 @@ A decklist is one card per line, with optional sections and comments:
 ```
 Deck
 4 Lightning Bolt
-4x Counterspell (M10) 146
+4x Counterspell (M10) 146 // hold up on their turn
 20 Island
 
 // Removal (otag:removal)
@@ -84,6 +84,8 @@ Deck
 Sideboard
 SB: 2 Duress
 ```
+
+A comment can also follow a card, after `//` or `#`: `4 Delver of Secrets // flip early`. Split and double-faced names like `Fire // Ice` still read as one card (see `:h scryvim-format`).
 
 ### Commands
 

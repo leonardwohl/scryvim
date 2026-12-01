@@ -135,3 +135,111 @@ describe('parse count lines', function()
     assert.are.same({ kind = 'comment' }, parse.parse('// burn'))
   end)
 end)
+
+describe('parse trailing comments', function()
+  after_each(function()
+    parse.set_known(nil)
+  end)
+
+  local function card(line)
+    local p = parse.parse(line)
+    assert.are.equal('card', p.kind, line)
+    return p
+  end
+
+  it('splits a comment off a card line', function()
+    local line = '4 Delver of Secrets // flip early'
+    local p = card(line)
+    assert.are.equal(4, p.count)
+    assert.are.equal('Delver of Secrets', p.name)
+    assert.are.equal('flip early', p.comment)
+    assert.are.same({ 20, #line }, p.comment_range)
+    assert.are.equal('// flip early', line:sub(p.comment_range[1] + 1, p.comment_range[2]))
+    assert.are.equal(line, p.prefix .. p.name .. p.suffix)
+    assert.is_false(p.has_set)
+  end)
+
+  it('keeps the set code and number before a comment', function()
+    local p = card('4x Lightning Bolt (M10) 146 // Best removal (in the format)')
+    assert.are.equal('Lightning Bolt', p.name)
+    assert.are.equal('m10', p.set)
+    assert.are.equal('146', p.number)
+    assert.are.equal('Best removal (in the format)', p.comment)
+    p = card('SB: 2 Duress [M10] // vs combo')
+    assert.are.equal('Duress', p.name)
+    assert.are.equal('m10', p.set)
+    assert.is_nil(p.number)
+    assert.are.equal('vs combo', p.comment)
+    assert.is_true(parse.is_sb(p))
+  end)
+
+  it('ignores parentheses in a comment', function()
+    local p = card('4 Daze // free (pitch)')
+    assert.are.equal('Daze', p.name)
+    assert.is_nil(p.set)
+    assert.is_false(p.has_set)
+  end)
+
+  it('takes # comments too', function()
+    local p = card('4 Brainstorm  # with fetches')
+    assert.are.equal('Brainstorm', p.name)
+    assert.are.equal('with fetches', p.comment)
+    p = card('2 Fire // Ice # Flexible')
+    assert.are.equal('Fire // Ice', p.name)
+    assert.are.equal('Flexible', p.comment)
+  end)
+
+  it('keeps split and double-faced names without card data', function()
+    assert.are.equal('Fire // Ice', card('2 Fire // Ice').name)
+    assert.is_nil(card('2 Fire // Ice').comment)
+    assert.are.equal('Fire // Ice', card('1 Fire // Ice [MH2]').name)
+    assert.are.equal(
+      'Delver of Secrets // Insectile Aberration',
+      card('4 Delver of Secrets // Insectile Aberration').name
+    )
+    local p = card('2 Fire // Ice // cast Ice side')
+    assert.are.equal('Fire // Ice', p.name)
+    assert.are.equal('cast Ice side', p.comment)
+  end)
+
+  it('uses card data to tell a capitalized comment from a face', function()
+    local cards = { ['delver of secrets'] = true, ['fire // ice'] = true, ['fire'] = true }
+    parse.set_known(function(name)
+      return cards[name:lower()] == true
+    end)
+    local p = card('4 Delver of Secrets // Flip early')
+    assert.are.equal('Delver of Secrets', p.name)
+    assert.are.equal('Flip early', p.comment)
+    p = card('2 Fire // Ice // Cast Ice side')
+    assert.are.equal('Fire // Ice', p.name)
+    assert.are.equal('Cast Ice side', p.comment)
+    assert.are.equal('fire // ice', card('2 fire // ice').name)
+    -- An unknown name falls back to the capital letter rule.
+    p = card('4 Delvr of Secrets // flip')
+    assert.are.equal('Delvr of Secrets', p.name)
+  end)
+
+  it('falls back when card data is not loaded', function()
+    parse.set_known(function() end)
+    assert.are.equal('Fire // Ice', card('2 Fire // Ice').name)
+    assert.are.equal('Delver of Secrets', card('4 Delver of Secrets // flip early').name)
+  end)
+
+  it('treats an empty // as a comment, except while typing', function()
+    local p = card('4 Delver of Secrets //')
+    assert.are.equal('Delver of Secrets', p.name)
+    assert.are.equal('', p.comment)
+    p = parse.card('4 Fire // ', true)
+    assert.are.equal('Fire //', p.name)
+    assert.is_nil(p.comment)
+  end)
+
+  it('leaves comment and count lines alone', function()
+    assert.are.same({ kind = 'comment' }, parse.parse('// Delver of Secrets // flip'))
+    assert.are.same(
+      { kind = 'comment', count = 'query', query = 't:creature', label = 'Threats' },
+      parse.parse('// Threats (t:creature)')
+    )
+    assert.are.equal('cards', parse.parse('// count cards').count)
+  end)
+end)

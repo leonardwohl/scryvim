@@ -44,6 +44,19 @@ describe('sort', function()
     }, out)
   end)
 
+  it('sorts card lines with trailing comments by their card', function()
+    local out = sort.lines({
+      '2 Wrath of God // Late game (one-sided)',
+      '4 Island # basics',
+      '4x Lightning Bolt (M10) 146 // burn',
+    }, lookup)
+    assert.are.same({
+      '4x Lightning Bolt (M10) 146 // burn',
+      '2 Wrath of God // Late game (one-sided)',
+      '4 Island # basics',
+    }, out)
+  end)
+
   it('sorts each block independently around dividers', function()
     local out = sort.lines({
       'Deck',

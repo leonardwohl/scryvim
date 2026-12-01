@@ -49,7 +49,7 @@ Lines are one of:
 
   card     `4 Lightning Bolt`, `4x Lightning Bolt`, `Lightning Bolt`,
            `4 Lightning Bolt (M10) 146`, `4 Lightning Bolt [M10]`,
-           `SB: 2 Duress`
+           `SB: 2 Duress`, `4 Daze // free counter`
   section  `Deck`, `Sideboard`, `Commander`, `Companion`, `Maybeboard`
            (case-insensitive, optional trailing `:`)
   comment  `// ...` or `# ...`
@@ -61,6 +61,18 @@ counts and hover use the card's name and ignore it; deck pages show that
 printing (|scryvim-render|), |:Scryvim-open| opens it, and
 |:Scryvim-printing| sets it. Anything
 after the number, such as a `*F*` foil marker, is kept.
+
+A card line can end with a comment: `4 Delver of Secrets // flip early`,
+`4 Lightning Bolt (M10) 146 // burn` or `4 Brainstorm # with fetches`. The
+comment isn't part of the name, so lookups, counts, sorting and completion
+work as without it, and deck pages leave it out. ` #` always starts a
+comment. Split and double-faced cards are written with ` // ` too
+(`Fire // Ice`), so for ` //` the longest name the card data knows wins:
+`1 Fire // Ice // cast Ice` is Fire // Ice with the comment `cast Ice`.
+Before the card data is loaded, or for a name it doesn't know, ` //`
+followed by a capitalized name (`Fire // Ice`, `Delver of Secrets //
+Insectile Aberration`) is read as part of the name, and anything else as a
+comment.
 
 ==============================================================================
 4. COMMANDS AND MAPPINGS                                    *scryvim-commands*
