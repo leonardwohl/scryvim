@@ -50,10 +50,19 @@ suite('Scryfall (live)', function()
     local keys = vim.tbl_filter(function(k)
       return k ~= 'legalities' and k ~= 'game_changer'
     end, vim.tbl_keys(bolt))
-    assert.are.same(
-      { 'cmc', 'image', 'mana_cost', 'name', 'oracle_id', 'oracle_text', 'scryfall_uri', 'type_line' },
-      vim.fn.sort(keys)
-    )
+    assert.are.same({
+      'cmc',
+      'color_identity',
+      'colors',
+      'image',
+      'keywords',
+      'mana_cost',
+      'name',
+      'oracle_id',
+      'oracle_text',
+      'scryfall_uri',
+      'type_line',
+    }, vim.fn.sort(keys))
     assert.are.equal('{R}', bolt.mana_cost)
     -- The image path, without its `?<timestamp>` query.
     assert.truthy(bolt.image:match('^front/%x/%x/[%x-]+%.jpg$'), bolt.image)

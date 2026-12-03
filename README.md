@@ -12,7 +12,7 @@ Build Magic: The Gathering decks in plain-text decklists in Neovim, backed by [S
 - **Statusline** text with the deck's size and mana symbols, plus a lualine component.
 - **Deck pages**: a Markdown file of card images to commit next to the deck, so decks and their diffs read as cards on GitHub.
 
-Card lookups use a local copy of Scryfall's card data, so nothing hits the network while you type. Only search and count lines ask Scryfall.
+Card lookups use a local copy of Scryfall's card data, so nothing hits the network while you type. Only search and count lines ask Scryfall, and count lines answer the common query terms locally.
 <img width="1335" height="942" alt="scryvim editing a decklist" src="https://github.com/user-attachments/assets/01ae9260-5b62-4604-876f-5303836203a8" />
 
 <sub>Shown: [LazyVim](https://www.lazyvim.org) in [Ghostty](https://ghostty.org), with [catppuccin](https://github.com/catppuccin/nvim) (mocha), [VictorMono Nerd Font](https://www.nerdfonts.com/font-downloads), and `vim.g.scryvim = { type_colors = true, icons = true }`.</sub>
@@ -140,6 +140,8 @@ Comment lines that end in a Scryfall query in parentheses show a live total, so 
 - `// count cards` shows `60 cards  24 lands  36 nonlands`.
 
 Counts leave out the sideboard and maybeboard. With the cursor on a count line, `:Scryvim sort` gathers the cards it counts under it.
+
+Common query terms are answered from the local card data, with no request to Scryfall: `t:`, `o:`, `fo:`, `kw:`, `mv`/`cmc`, `pow`, `tou`, `loy`, `c:` and `id:`, with `or`, parentheses and `-`. Other terms, like `otag:` or `f:`, go to Scryfall (at most one search every 0.6 s), but only for the cards the rest of the query doesn't settle: `t:land otag:fetchland` only sends the lands. Each count shows as soon as it's ready, and the line under the cursor goes first.
 
 Count lines work like definitions in a language server. On a count line (or `// count cards`), go to definition (`gd` or `vim.lsp.buf.definition()`), implementation or references (`grr`) lists the lines of the cards it counts, in your quickfix list or picker, and jumps straight there when there's only one. Going the other way, references on a card line lists the count lines that count it.
 

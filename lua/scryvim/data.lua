@@ -8,7 +8,7 @@ local M = {}
 M.BULK_URL = 'https://api.scryfall.com/bulk-data/oracle-cards'
 
 --- Bumped when cards.json gains fields; older caches are rebuilt.
-M.CACHE_FORMAT = 6
+M.CACHE_FORMAT = 7
 
 local BUILD_SCRIPT = vim.fs.joinpath(vim.fs.dirname(debug.getinfo(1, 'S').source:sub(2)), 'build.lua')
 

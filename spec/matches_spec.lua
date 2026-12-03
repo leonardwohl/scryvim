@@ -110,7 +110,10 @@ describe('count matches', function()
         cb('HTTP 503')
       end)
     end
-    local err, found = find(LINES, 2)
+    -- A query the card data can't answer, so it goes to Scryfall.
+    local lines = vim.deepcopy(LINES)
+    lines[2] = '// Removal (otag:removal)'
+    local err, found = find(lines, 2)
     assert.are.equal('HTTP 503', err)
     assert.is_nil(found)
   end)

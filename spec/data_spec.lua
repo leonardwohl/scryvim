@@ -10,7 +10,7 @@ describe('build', function()
       legalities = {},
       card_faces = { { name = 'A', colors = { 'U' }, mana_cost = '{U}' } },
     })
-    assert.are.same({ name = 'X', cmc = 1, card_faces = { { name = 'A', mana_cost = '{U}' } } }, out)
+    assert.are.same({ name = 'X', cmc = 1, card_faces = { { name = 'A', colors = { 'U' }, mana_cost = '{U}' } } }, out)
   end)
 
   it('keeps only banned and restricted legalities', function()

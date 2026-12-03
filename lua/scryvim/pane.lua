@@ -235,7 +235,7 @@ function M.content(lines, row, cb)
       '',
     }
     cb(vim.list_extend(out, card_list(vim.deepcopy(result.matches))))
-  end)
+  end, { first = true })
 end
 
 local function valid(pane)

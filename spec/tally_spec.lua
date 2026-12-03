@@ -135,6 +135,39 @@ describe('tally', function()
     assert.falsy(requests[1]:find('Sol Rin', 1, true))
   end)
 
+  it('shows counts the card data answers without waiting on Scryfall', function()
+    -- Scryfall never answers.
+    http.get_json = function(url)
+      requests[#requests + 1] = vim.uri_decode(url:match('q=(.*)$'))
+    end
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
+      '// Instants (t:instant)',
+      '// count: produces:r',
+      '4 Lightning Bolt',
+      '20 Mountain',
+    })
+    tally.attach(buf)
+    settle({ [0] = { '[4] ', 'LspInlayHint' } })
+    assert.are.equal(1, #requests)
+    assert.truthy(requests[1]:find('^%(produces:r%)'))
+  end)
+
+  it('keeps the last total on a count line while it recounts', function()
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { '// count: produces:r', '20 Mountain' })
+    tally.attach(buf)
+    settle({ [0] = { '[20] ', 'LspInlayHint' } })
+    local answer
+    http.get_json = function(_, cb)
+      answer = function()
+        cb(nil, { object = 'list', data = { { name = 'Lightning Bolt' } } })
+      end
+    end
+    vim.api.nvim_buf_set_lines(buf, 2, 2, false, { '4 Lightning Bolt', '// Instants (t:instant)' })
+    settle({ [0] = { '[20] ', 'LspInlayHint' }, [3] = { '[4] ', 'LspInlayHint' } })
+    answer()
+    settle({ [0] = { '[24] ', 'LspInlayHint' }, [3] = { '[4] ', 'LspInlayHint' } })
+  end)
+
   it('sends nothing without count lines and clears marks when they go', function()
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, { '20 Mountain' })
     tally.attach(buf)
@@ -212,7 +245,7 @@ describe('tally mana symbols', function()
   it('shows next to count lines', function()
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, { '// count: t:land', '# count mana symbols', '20 Island' })
     tally.attach(buf)
-    settle({ [0] = '[0] ', [1] = 'no mana symbols' })
+    settle({ [0] = '[20] ', [1] = 'no mana symbols' })
   end)
 
   it('shows the deck size with lands and nonlands, without the sideboard', function()

@@ -28,6 +28,9 @@ local FIELDS = {
   'loyalty',
   'defense',
   'produced_mana',
+  'colors',
+  'color_identity',
+  'keywords',
   'scryfall_uri',
 }
 
@@ -40,6 +43,7 @@ local FACE_FIELDS = {
   'toughness',
   'loyalty',
   'defense',
+  'colors',
 }
 
 --- The part of an `image_uris.normal` link after the size, without the
@@ -82,6 +86,17 @@ function M.strip(card)
   -- Commander's Game Changer list; kept only when set, like the above.
   if card.game_changer == true then
     out.game_changer = true
+  end
+  -- Cards Scryfall's searches leave out unless asked (playtest cards,
+  -- memorabilia, some Un-cards), so count lines leave them to Scryfall.
+  local promos = type(card.promo_types) == 'table' and card.promo_types or {}
+  if
+    card.set_type == 'funny'
+    or card.set_type == 'memorabilia'
+    or card.layout == 'front_card'
+    or vim.tbl_contains(promos, 'playtest')
+  then
+    out.extra = true
   end
   if type(card.card_faces) == 'table' then
     out.card_faces = {}
