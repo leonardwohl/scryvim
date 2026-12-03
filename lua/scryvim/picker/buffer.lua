@@ -97,6 +97,13 @@ function M.pick(items, opts)
   end
   local list_buf = scratch(lines)
   vim.bo[list_buf].filetype = 'scryvim_results'
+  -- The stacked layout resizes the list as the preview changes, which can
+  -- scroll it. Smooth-scroll plugins animate that scroll from the view they
+  -- saved before the move, putting the cursor back on the previous card,
+  -- whose preview resizes the list again: the cursor can't get past a long
+  -- card. The list jumps instead.
+  vim.b[list_buf].snacks_scroll = false
+  vim.b[list_buf].minianimate_disable = true
   colors.highlight_buf(list_buf, opts.color)
   highlight_in_deck(list_buf, 0, items, opts.in_deck)
   local preview_buf = scratch({})
