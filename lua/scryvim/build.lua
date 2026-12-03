@@ -28,6 +28,9 @@ local FIELDS = {
   'loyalty',
   'defense',
   'produced_mana',
+  'colors',
+  'color_identity',
+  'keywords',
   'scryfall_uri',
 }
 
@@ -40,6 +43,7 @@ local FACE_FIELDS = {
   'toughness',
   'loyalty',
   'defense',
+  'colors',
 }
 
 --- The part of an `image_uris.normal` link after the size, without the

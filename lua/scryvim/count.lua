@@ -1,6 +1,8 @@
 --- Count deck cards matching a Scryfall query.
 ---
---- The query runs on Scryfall, restricted to the deck's names:
+--- Terms the local card data can answer (`t:`, `o:`, `mv`, `c:`, `id:`,
+--- ...) are answered here, without a request; see query.lua. The rest runs
+--- on Scryfall, for the cards still in doubt, restricted to their names:
 --- `(<query>) (!"A" or !"B" ...)`. Results are matched back to deck entries
 --- by full name, since `!"Lightning Bolt"` also finds cards with a face of
 --- that name.
@@ -9,6 +11,7 @@ local curve = require('scryvim.curve')
 local data = require('scryvim.data')
 local http = require('scryvim.http')
 local parse = require('scryvim.parse')
+local query_lang = require('scryvim.query')
 local symbols = require('scryvim.symbols')
 
 local M = {}
@@ -218,7 +221,9 @@ function M.build_query(query, names)
   return '(' .. query .. ') (' .. table.concat(terms, ' or ') .. ')'
 end
 
---- Count the cards in `entries` that match `query`. Matches are cached per
+--- Count the cards in `entries` that match `query`. With the card data
+--- loaded, cards the query can be answered for locally need no request.
+--- Scryfall's answers are cached per
 --- query and card, so a recount only asks Scryfall about new cards, and a
 --- card already being asked about is waited on, not asked again. With the
 --- card data loaded, names it doesn't know (half-typed ones) count as no
@@ -227,11 +232,12 @@ end
 ---
 --- With `opts.wanted`, requests still queued once it returns false (and
 --- that no other count still wants) are dropped, and `cb` gets
---- `http.DROPPED`.
+--- `http.DROPPED`. With `opts.first`, its requests (and queued ones it
+--- waits on) go ahead of other counts', for a count someone is looking at.
 ---@param query string
 ---@param entries { name: string, count: integer }[]
 ---@param cb fun(err: string|nil, result: { total: integer, matches: { name: string, count: integer }[] }|nil)
----@param opts? { wanted?: fun(): boolean }
+---@param opts? { wanted?: fun(): boolean, first?: boolean }
 function M.run(query, entries, cb, opts)
   query = vim.trim(query)
   sync()
@@ -246,12 +252,22 @@ function M.run(query, entries, cb, opts)
   local flying = inflight[query] or {}
   inflight[query] = flying
   local wanted = opts and opts.wanted or true
+  local first = opts and opts.first or nil
   local lookup = data.ready() and data.get or nil
+  -- Answers from the card data, for this count only: they're quick to
+  -- redo, and a later version may answer differently.
+  local here = {}
+  local judge = lookup and query_lang.compile(query)
 
   local function finish()
     local result = { total = 0, matches = {} }
     for _, e in ipairs(entries) do
-      if known[e.name:lower()] then
+      local key = e.name:lower()
+      local matched = known[key]
+      if matched == nil then
+        matched = here[key]
+      end
+      if matched then
         result.total = result.total + e.count
         result.matches[#result.matches + 1] = e
       end
@@ -263,7 +279,14 @@ function M.run(query, entries, cb, opts)
   local waits, seen, unknown = {}, {}, {}
   for _, e in ipairs(entries) do
     local key = e.name:lower()
-    if known[key] == nil and not seen[key] and not (lookup and not lookup(e.name)) then
+    local card = lookup and lookup(e.name)
+    if judge and card and known[key] == nil and here[key] == nil then
+      local v = judge(card)
+      if v ~= nil then
+        here[key] = v
+      end
+    end
+    if known[key] == nil and here[key] == nil and not seen[key] and not (lookup and not card) then
       seen[key] = true
       local req = flying[key]
       if req then
@@ -271,6 +294,9 @@ function M.run(query, entries, cb, opts)
           waits[req] = true
           waits[#waits + 1] = req
           req.wanted[#req.wanted + 1] = wanted
+          if first then
+            http.promote(req.item)
+          end
         end
       else
         unknown[#unknown + 1] = e.name
@@ -317,7 +343,7 @@ function M.run(query, entries, cb, opts)
         w(rerr)
       end
     end
-    http.get_json(http.SEARCH_URL .. http.urlencode(M.build_query(query, batch)), function(gerr, obj)
+    req.item = http.get_json(http.SEARCH_URL .. http.urlencode(M.build_query(query, batch)), function(gerr, obj)
       -- Scryfall drops terms it can't parse and warns; without them a typo
       -- like `prodces:r` would match the whole deck.
       local warnings = obj and type(obj.warnings) == 'table' and #obj.warnings > 0 and obj.warnings
@@ -357,6 +383,7 @@ function M.run(query, entries, cb, opts)
         end
         return false
       end,
+      first = first,
     })
   end
 end

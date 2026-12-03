@@ -166,6 +166,19 @@ It needs at least one Scryfall keyword or operator (`:`, `=`, `<`, `>` or
 `!`), so a comment like `// cut these (too slow)` stays a plain comment.
 The older `// count <label>: <query>` form still works.
 
+                                                        *scryvim-local-counts*
+Common terms are answered from the local card data, with no request:
+`t:`/`type:`, `o:`/`oracle:`, `fo:`, `kw:`/`keyword:`, `mv`/`cmc`/`manavalue`,
+`pow`, `tou`, `loy`, `c:`/`color:` and `id:`/`identity:` (letters, color
+names like `izzet`, `c` for colorless and `m` for multicolored), combined
+with `or`, parentheses and `-`. A query made only of these never waits on
+Scryfall. Other terms (`otag:`, `f:`, `is:`, names, ...) go to Scryfall,
+but only for the cards the rest of the query leaves in doubt: for
+`t:land otag:fetchland`, only the deck's lands are sent. Counts each show as
+soon as they're ready, and a count line keeps its last total while it
+recounts. The pane, |:Scryvim-matches|, go to definition and
+|:Scryvim-count| go ahead of the count lines still waiting their turn.
+
 Turn this off with `counts = false`.
 
 :[range]Scryvim mana                                       *:Scryvim-mana*

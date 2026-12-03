@@ -124,7 +124,7 @@ function M.gather(bufnr, row, query, lines)
     if not vim.deep_equal(tail, gathered) then
       vim.api.nvim_buf_set_lines(bufnr, row, -1, false, gathered)
     end
-  end)
+  end, { first = true })
 end
 
 --- Count deck cards matching the Scryfall `query`, by quantity. Counts
@@ -166,7 +166,7 @@ function M.count(query, bufnr, first, last)
       out[#out + 1] = ('%4d %s'):format(e.count, e.name)
     end
     vim.notify(table.concat(out, '\n'), vim.log.levels.INFO)
-  end)
+  end, { first = true })
 end
 
 --- Count the mana symbols in the deck's mana costs, by type and quantity.

@@ -463,7 +463,10 @@ describe('count locations over LSP', function()
         cb('HTTP 503')
       end)
     end
+    -- A query the card data can't answer, so it goes to Scryfall.
+    vim.api.nvim_buf_set_lines(buf, 1, 2, false, { '// Removal (otag:removal)' })
     local err = request('textDocument/definition', 1)
+    vim.api.nvim_buf_set_lines(buf, 1, 2, false, { COUNT_LINES[2] })
     assert.truthy(err and err.message:find('HTTP 503', 1, true))
   end)
 end)

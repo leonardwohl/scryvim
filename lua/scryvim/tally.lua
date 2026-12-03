@@ -45,6 +45,10 @@ local function mark(buf, row, virt_text, col)
   })
 end
 
+-- `shown[buf][query]` = the last total drawn for that count line's query,
+-- kept on the line while its recount is under way.
+local shown = {}
+
 -- Byte column just past the comment marker and its spaces, where a count
 -- line's total goes.
 local function label_col(line)
@@ -85,13 +89,23 @@ local function render(buf, current)
   local total, breakdown = cards_text(stats)
   local cards = { { breakdown and total .. '  ' .. breakdown or total, 'LspInlayHint' } }
   local results = {}
+  for b in pairs(shown) do
+    if not vim.api.nvim_buf_is_valid(b) then
+      shown[b] = nil
+    end
+  end
+  local last = shown[buf] or {}
+  shown[buf] = last
 
   local function draw()
     vim.api.nvim_buf_clear_namespace(buf, M.ns, 0, -1)
     for j, row in ipairs(rows) do
       local res = results[j]
       if not res then
-        -- Waiting for the card data.
+        -- Still counting (or waiting for the card data): the last total.
+        if last[row.query] then
+          mark(buf, row.row, { { ('[%d] '):format(last[row.query]), 'LspInlayHint' } }, row.col)
+        end
       elseif res.err then
         mark(buf, row.row, { { res.err, 'DiagnosticError' } })
       else
@@ -111,16 +125,29 @@ local function render(buf, current)
   if #rows == 0 or waiting then
     return draw()
   end
-  local pending = #rows
+  local queued = false
   for i, r in ipairs(rows) do
     count.run(r.query, entries, function(err, result)
-      results[i] = { err = err, result = result }
-      pending = pending - 1
-      -- Draw once all are back, so marks never point at moved lines.
-      if pending > 0 or not current() then
+      -- Rows are from this version of the buffer, so only draw while it's
+      -- current, or marks could point at moved lines.
+      if not current() then
         return
       end
-      draw()
+      results[i] = { err = err, result = result }
+      if result then
+        last[r.query] = result.total
+      end
+      -- Each count shows as soon as it's back; ones answered together
+      -- (from the card data, or the cache) draw once.
+      if not queued then
+        queued = true
+        vim.schedule(function()
+          queued = false
+          if current() then
+            draw()
+          end
+        end)
+      end
     end, { wanted = current })
   end
 end
@@ -139,7 +166,12 @@ function M.refresh(buf)
 end
 
 M.attach = decor.attach
-M.detach = decor.detach
+
+function M.detach(buf)
+  shown[buf] = nil
+  return decor.detach(buf)
+end
+
 M.is_attached = decor.is_attached
 
 return M

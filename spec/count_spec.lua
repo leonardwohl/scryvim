@@ -333,6 +333,41 @@ describe('count.run', function()
     assert.are.equal(1, #requests)
   end)
 
+  it('answers from the card data without asking Scryfall', function()
+    data.index({
+      { name = 'Mountain', type_line = 'Basic Land — Mountain', cmc = 0, colors = {} },
+      { name = 'Lightning Bolt', type_line = 'Instant', cmc = 1, colors = { 'R' } },
+    })
+    serve({})
+    local err, result = run('t:instant c:r', {
+      { name = 'Mountain', count = 20 },
+      { name = 'Lightning Bolt', count = 4 },
+    })
+    assert.is_nil(err)
+    assert.are.equal(4, result.total)
+    assert.are.same({ { name = 'Lightning Bolt', count = 4 } }, result.matches)
+    assert.are.equal(0, #requests)
+  end)
+
+  it('asks Scryfall only about the cards the card data leaves in doubt', function()
+    data.index({
+      { name = 'Mountain', type_line = 'Basic Land — Mountain' },
+      { name = 'Island', type_line = 'Basic Land — Island' },
+      { name = 'Lightning Bolt', type_line = 'Instant' },
+    })
+    serve({ Mountain = true })
+    local _, result = run('t:land otag:red-source', {
+      { name = 'Mountain', count = 20 },
+      { name = 'Island', count = 10 },
+      { name = 'Lightning Bolt', count = 4 },
+    })
+    assert.are.equal(20, result.total)
+    assert.are.equal(1, #requests)
+    assert.truthy(requests[1]:find('!"Mountain"', 1, true))
+    assert.truthy(requests[1]:find('!"Island"', 1, true))
+    assert.falsy(requests[1]:find('Lightning Bolt', 1, true))
+  end)
+
   it('does not resend a query Scryfall warned about', function()
     http.get_json = function(_, cb)
       requests[#requests + 1] = true

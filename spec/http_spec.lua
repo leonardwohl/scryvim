@@ -154,4 +154,25 @@ describe('http', function()
     -- count1 went out at once; the searches jump the rest.
     assert.are.same({ 'count1', 'search1', 'search2', 'count2', 'count3' }, order)
   end)
+
+  it('promotes a queued request ahead of the rest', function()
+    respond('{"object":"list","data":[]}\n200')
+    local order, items = {}, {}
+    local function queue(q, first)
+      items[q] = http.get_json('https://api.scryfall.com/cards/search?q=' .. q, function()
+        order[#order + 1] = q
+      end, { first = first })
+    end
+    queue('count1')
+    queue('count2')
+    queue('count3')
+    queue('search1', true)
+    http.promote(items.count3)
+    -- Already sent: nothing to do.
+    http.promote(items.count1)
+    assert(vim.wait(5000, function()
+      return #order == 4
+    end))
+    assert.are.same({ 'count1', 'search1', 'count3', 'count2' }, order)
+  end)
 end)

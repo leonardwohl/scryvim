@@ -74,7 +74,7 @@ function M.find(lines, row, cb)
       return cb(err)
     end
     cb(nil, card_lines(lines, result.matches), { total = result.total, query = p.query, label = p.label })
-  end)
+  end, { first = true })
 end
 
 --- The count lines (1-based) of `lines` that count the card on line `row`,
@@ -130,7 +130,7 @@ function M.counting(lines, row, cb)
       if pending == 0 then
         finish()
       end
-    end)
+    end, { first = true })
   end
 end
 

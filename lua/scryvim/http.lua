@@ -77,7 +77,7 @@ end
 --- someone is waiting on doesn't queue behind background count lines.
 local function throttle(url, send, wanted, drop, first)
   local q = queue_for(url)
-  local item = { send = send, wanted = wanted, drop = drop, first = first }
+  local item = { send = send, wanted = wanted, drop = drop, first = first, queue = q }
   local at = #q.items + 1
   if first then
     at = 1
@@ -87,6 +87,30 @@ local function throttle(url, send, wanted, drop, first)
   end
   table.insert(q.items, at, item)
   pump(q)
+  return item
+end
+
+--- Move a request still waiting its turn ahead of queued requests that
+--- were not sent with `first`, as if it had been. Does nothing once it was
+--- sent or dropped.
+---@param item table|nil what `get_json` returned
+function M.promote(item)
+  if not item or item.first then
+    return
+  end
+  local items = item.queue.items
+  for i, it in ipairs(items) do
+    if it == item then
+      table.remove(items, i)
+      item.first = true
+      local at = 1
+      while items[at] and items[at].first do
+        at = at + 1
+      end
+      table.insert(items, at, item)
+      return
+    end
+  end
 end
 
 -- After a 429, hold the endpoint's queue for `M.BACKOFF_MS`.
@@ -136,10 +160,12 @@ end
 ---
 --- With `opts.wanted`, the request is dropped unsent (`cb(M.DROPPED)`) if
 --- it returns false by the time the request's turn comes. With
---- `opts.first`, it skips ahead of queued requests without it.
+--- `opts.first`, it skips ahead of queued requests without it. Returns a
+--- handle for `promote`.
 ---@param url string
 ---@param cb fun(err: string|nil, obj: table|nil)
 ---@param opts? { wanted?: fun(): boolean, first?: boolean }
+---@return table
 function M.get_json(url, cb, opts)
   local function send()
     M._system(
@@ -171,7 +197,7 @@ function M.get_json(url, cb, opts)
       end)
     )
   end
-  throttle(url, send, opts and opts.wanted, function()
+  return throttle(url, send, opts and opts.wanted, function()
     vim.schedule(function()
       cb(M.DROPPED)
     end)
