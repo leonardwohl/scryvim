@@ -90,8 +90,9 @@ describe('query.compile', function()
     assert.is_true(judge('o:"any target"', BOLT))
   end)
 
-  it('stands ~ in for the card name, and leaves reminder text to fo:', function()
-    assert.is_true(judge('o:"~ deals 3"', BOLT))
+  it('leaves ~ to Scryfall, and reminder text to fo:', function()
+    assert.is_nil(judge('o:"~ deals 3"', BOLT))
+    assert.is_true(judge('o:"lightning bolt deals"', BOLT))
     assert.is_false(judge('o:"add {u}"', ISLAND))
     assert.is_true(judge('fo:"add {u}"', ISLAND))
   end)
@@ -124,6 +125,26 @@ describe('query.compile', function()
     assert.is_false(judge('id:ur', VAULT))
     assert.is_true(judge('id:blue', ISLAND))
     assert.is_true(judge('c:u', DELVER))
+  end)
+
+  it('matches double-faced colors if either face does', function()
+    local land_back = {
+      name = 'Westvale Abbey // Ormendahl, Profane Prince',
+      cmc = 0,
+      type_line = 'Land // Legendary Creature — Demon',
+      card_faces = {
+        { name = 'Westvale Abbey', colors = {} },
+        { name = 'Ormendahl, Profane Prince', colors = { 'B' } },
+      },
+    }
+    assert.is_true(judge('c:c', land_back))
+    assert.is_true(judge('c:b', land_back))
+    assert.is_false(judge('c:m', land_back))
+    assert.is_nil(judge('c:r', { name = 'Old Cache', card_faces = { { name = 'A' } } }))
+  end)
+
+  it('leaves cards Scryfall searches skip to Scryfall', function()
+    assert.is_nil(judge('t:instant', vim.tbl_extend('force', BOLT, { extra = true })))
   end)
 
   it('matches keywords whole', function()

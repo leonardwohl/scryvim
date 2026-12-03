@@ -86,8 +86,7 @@ local function lower_field(card, field)
   return parts
 end
 
--- Oracle text of each face, lowercased, with the face's own name as `~`
--- (Scryfall's stand-in for "this card"), without reminder text unless
+-- Oracle text of each face, lowercased, without reminder text unless
 -- `full`.
 local function oracle(card, full)
   local out = {}
@@ -97,11 +96,6 @@ local function oracle(card, full)
       text = text:lower()
       if not full then
         text = text:gsub('%b()', '')
-      end
-      for _, n in ipairs({ f.name, card.name }) do
-        if type(n) == 'string' and n ~= '' then
-          text = text:gsub(vim.pesc(n:lower()), '~')
-        end
       end
       out[#out + 1] = text
     end
@@ -138,26 +132,8 @@ local function color_set(value)
   return set
 end
 
-local function card_colors(card, which)
-  local list
-  if which == 'identity' then
-    list = card.color_identity
-  else
-    list = card.colors
-    if list == nil and type(card.card_faces) == 'table' then
-      -- Double-faced cards keep their colors on the faces.
-      local union, any = {}, false
-      for _, f in ipairs(card.card_faces) do
-        if type(f.colors) == 'table' then
-          any = true
-          for _, c in ipairs(f.colors) do
-            union[#union + 1] = c
-          end
-        end
-      end
-      list = any and union or nil
-    end
-  end
+-- The colors as a set, and how many.
+local function as_set(list)
   if type(list) ~= 'table' then
     return nil
   end
@@ -170,6 +146,47 @@ local function card_colors(card, which)
     end
   end
   return set, n
+end
+
+-- The color sets to test: the card's own, or for double-faced cards
+-- (which keep their colors on the faces) each face's, any of which may
+-- match, like Scryfall. Nil when the card data has no colors.
+local function color_sets(card, which)
+  if which == 'identity' then
+    return card.color_identity and { card.color_identity } or nil
+  end
+  if card.colors then
+    return { card.colors }
+  end
+  if type(card.card_faces) ~= 'table' then
+    return nil
+  end
+  local out = {}
+  for _, f in ipairs(card.card_faces) do
+    if type(f.colors) ~= 'table' then
+      return nil
+    end
+    out[#out + 1] = f.colors
+  end
+  return #out > 0 and out or nil
+end
+
+-- True when `test(set, n)` holds for any of the card's color sets.
+local function any_colors(card, which, test)
+  local lists = color_sets(card, which)
+  if not lists then
+    return nil
+  end
+  for _, list in ipairs(lists) do
+    local set, n = as_set(list)
+    if not set then
+      return nil
+    end
+    if test(set, n) then
+      return true
+    end
+  end
+  return false
 end
 
 local function subset(a, b)
@@ -196,11 +213,9 @@ local function color_term(which, op, value)
       return nil
     end
     return function(card)
-      local _, n = card_colors(card, which)
-      if n == nil then
-        return nil
-      end
-      return n >= 2
+      return any_colors(card, which, function(_, n)
+        return n >= 2
+      end)
     end
   end
   if not want then
@@ -215,24 +230,22 @@ local function color_term(which, op, value)
   end
   local nwant = size(want)
   return function(card)
-    local have, n = card_colors(card, which)
-    if not have then
-      return nil
-    end
-    local sub, sup = subset(have, want), subset(want, have)
-    if op == '=' then
-      return sub and sup
-    elseif op == '!=' then
-      return not (sub and sup)
-    elseif op == '<=' then
-      return sub
-    elseif op == '>=' then
-      return sup
-    elseif op == '<' then
-      return sub and n < nwant
-    elseif op == '>' then
-      return sup and n > nwant
-    end
+    return any_colors(card, which, function(have, n)
+      local sub, sup = subset(have, want), subset(want, have)
+      if op == '=' then
+        return sub and sup
+      elseif op == '!=' then
+        return not (sub and sup)
+      elseif op == '<=' then
+        return sub
+      elseif op == '>=' then
+        return sup
+      elseif op == '<' then
+        return sub and n < nwant
+      elseif op == '>' then
+        return sup and n > nwant
+      end
+    end)
   end
 end
 
@@ -244,8 +257,9 @@ local function numeric_term(field, op, value)
   return function(card)
     local v = card[field]
     if field ~= 'cmc' then
-      -- Plain numbers only: `*`, `1+*` and faces are left to Scryfall.
-      if type(v) ~= 'string' or not v:match('^%-?%d+$') then
+      -- Plain numbers only: `*`, `1+*` and cards with faces (where either
+      -- face may match) are left to Scryfall.
+      if card.card_faces or type(v) ~= 'string' or not v:match('^%-?%d+$') then
         return nil
       end
       v = tonumber(v)
@@ -274,6 +288,10 @@ local function term(key, op, value)
       return nil
     end
     local needle, full = value:lower(), key == 'fo' or key == 'fulloracle'
+    if needle:find('~', 1, true) then
+      -- Scryfall's `~` also stands for short names ("Chandra deals").
+      return nil
+    end
     return function(card)
       return any_contains(oracle(card, full), needle)
     end
@@ -486,7 +504,13 @@ function M.compile(query)
   if not fn or pos <= #tokens then
     return nil
   end
-  return fn
+  return function(card)
+    -- Scryfall's searches leave these out; let it say so.
+    if card.extra then
+      return nil
+    end
+    return fn(card)
+  end
 end
 
 return M
