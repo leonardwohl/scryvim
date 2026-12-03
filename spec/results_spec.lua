@@ -258,6 +258,15 @@ describe('results popup', function()
     feed('q')
   end)
 
+  it('keeps smooth-scroll plugins from animating the list', function()
+    -- Resizing for a long card scrolls the list; an animated scroll would
+    -- carry the cursor back to the previous card.
+    local ui = open({})
+    assert.is_false(vim.b[ui.list_buf].snacks_scroll)
+    assert.is_true(vim.b[ui.list_buf].minianimate_disable)
+    feed('q')
+  end)
+
   it('ignores the card length side by side', function()
     vim.o.columns, vim.o.lines = 200, 40
     local list, preview = results.layout()
