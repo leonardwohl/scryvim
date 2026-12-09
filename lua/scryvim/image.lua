@@ -13,6 +13,7 @@
 --- needs `set -g allow-passthrough on`.
 local config = require('scryvim.config')
 local http = require('scryvim.http')
+local render = require('scryvim.render')
 
 local M = {}
 
@@ -93,8 +94,11 @@ local state = {
   -- Image path -> true while downloading, or the error it failed with.
   loading = {},
   failed = {},
-  -- Image paths the pane wants now; queued downloads of others are dropped.
+  -- Owner (the pane, a picker) -> image paths it wants now. Queued
+  -- downloads no owner wants are dropped.
   wanted = {},
+  -- Owner -> files it shows now, which are kept in the terminal.
+  shown = {},
   subscribers = {},
   pruned = false,
   -- File -> { id, cols, rows, used } for images sent to the terminal.
@@ -226,27 +230,36 @@ local function fetch(path)
     end
   end, {
     wanted = function()
-      return state.wanted[path] == true
+      for _, paths in pairs(state.wanted) do
+        if paths[path] then
+          return true
+        end
+      end
+      return false
     end,
   })
 end
 
 --- The downloaded PNGs of `card`'s faces. Nil while they download, and
---- nil with an error when one can't be had.
+--- nil with an error when one can't be had. `owner` ('pane' by default)
+--- names who shows it: each owner wants one card at a time, so asking
+--- for another drops the owner's queued downloads of the last.
 ---@param card table
+---@param owner? string
 ---@return string[]|nil files, string|nil err
-function M.get(card)
+function M.get(card, owner)
+  owner = owner or 'pane'
   local faces = M.faces(card)
+  state.wanted[owner] = {}
   if not faces then
     return nil, 'no image'
   end
-  state.wanted = {}
   local files, missing = {}, false
   for _, path in ipairs(faces) do
     if state.failed[path] then
       return nil, state.failed[path]
     end
-    state.wanted[path] = true
+    state.wanted[owner][path] = true
     files[#files + 1] = M.file(path)
     if not vim.uv.fs_stat(files[#files]) then
       missing = true
@@ -302,18 +315,28 @@ local function new_id()
 end
 
 -- Forget the least recently used images past `M.KEEP`, in the terminal too.
+-- Images an owner shows now stay.
 local function evict(out)
-  local list = {}
-  for file, s in pairs(state.sent) do
-    list[#list + 1] = { file = file, used = s.used }
+  local keep = {}
+  for _, files in pairs(state.shown) do
+    for _, file in ipairs(files) do
+      keep[file] = true
+    end
   end
-  if #list <= M.KEEP then
+  local list, total = {}, 0
+  for file, s in pairs(state.sent) do
+    total = total + 1
+    if not keep[file] then
+      list[#list + 1] = { file = file, used = s.used }
+    end
+  end
+  if total <= M.KEEP then
     return
   end
   table.sort(list, function(a, b)
     return a.used < b.used
   end)
-  for i = 1, #list - M.KEEP do
+  for i = 1, math.min(#list, total - M.KEEP) do
     out[#out + 1] = command(('a=d,d=I,i=%d,q=2'):format(state.sent[list[i].file].id))
     state.sent[list[i].file] = nil
   end
@@ -388,14 +411,15 @@ function M.resized()
 end
 
 --- The size in cells of `n` images side by side in `width` x `height`
---- cells: as wide as fits, then narrowed until each is at most
---- `M.MAX_HEIGHT` of the height.
+--- cells: as wide as fits, then narrowed until each is at most `max` of
+--- the height (`M.MAX_HEIGHT` by default).
+---@param max? number
 ---@return integer cols, integer rows of each image
-function M.size(n, width, height)
+function M.size(n, width, height, max)
   local per_col = M.ASPECT * M.cell_ratio()
   local cols = math.floor((width - M.GAP * (n - 1)) / n)
   cols = math.min(cols, M.MAX_CELLS)
-  local max_rows = math.max(1, math.floor(height * M.MAX_HEIGHT))
+  local max_rows = math.max(1, math.floor(height * (max or M.MAX_HEIGHT)))
   if cols * per_col > max_rows then
     cols = math.floor(max_rows / per_col)
   end
@@ -412,13 +436,18 @@ end
 --- Placeholder lines showing `files` side by side in `width` x `height`
 --- cells, sending the images to the terminal first. Returns the lines and
 --- their highlights, `{ row, col, end_col, hl_group }` with 0-based rows
---- and byte columns, or nil when a file can't be read.
+--- and byte columns, or nil when a file can't be read. `owner` ('pane' by
+--- default) is who shows them, which keeps them in the terminal while
+--- other owners show others.
 ---@param files string[]
 ---@param width integer
 ---@param height integer
+---@param owner? string
+---@param max? number the most of the height an image takes (see `M.size`)
 ---@return string[]|nil lines, table[]|nil highlights
-function M.placeholders(files, width, height)
-  local cols, rows = M.size(#files, width, height)
+function M.placeholders(files, width, height, owner, max)
+  state.shown[owner or 'pane'] = files
+  local cols, rows = M.size(#files, width, height, max)
   local groups = {}
   for i, file in ipairs(files) do
     local id = ensure(file, cols, rows)
@@ -450,6 +479,48 @@ function M.placeholders(files, width, height)
   return lines, hls
 end
 
+--- `card` as its image for a window of `size` (`size.max` as `max` for
+--- `M.size`), followed by the bans and
+--- restrictions the image doesn't show: lines and their highlights (see
+--- `M.placeholders`). Nil while the image downloads or when there is
+--- none, so the card's text shows instead. `owner` as for `M.get`.
+---@param card table
+---@param size { width: integer, height: integer, max?: number }
+---@param owner? string
+---@return string[]|nil lines, table[]|nil highlights
+function M.card(card, size, owner)
+  local files = M.get(card, owner)
+  if not files then
+    return nil
+  end
+  local out, hls = M.placeholders(files, size.width, size.height, owner, size.max)
+  if not out then
+    return nil
+  end
+  local legality = render.legality(card)
+  if legality then
+    vim.list_extend(out, { '', legality })
+  end
+  return out, hls
+end
+
+--- Stop keeping what `owner` showed, once it closes, and drop its queued
+--- downloads.
+function M.release(owner)
+  state.shown[owner] = nil
+  state.wanted[owner] = nil
+end
+
+--- Shift highlights from `M.placeholders` down by `n` rows, for lines put
+--- below `n` others.
+function M.shift(hls, n)
+  local out = {}
+  for i, h in ipairs(hls or {}) do
+    out[i] = { h[1] + n, h[2], h[3], h[4] }
+  end
+  return out
+end
+
 --- Color placeholder lines in `buf` with the highlights from
 --- `M.placeholders`.
 function M.highlight(buf, hls)
@@ -472,7 +543,7 @@ end
 
 --- Test helper: forget all state.
 function M._reset()
-  state.loading, state.failed, state.wanted = {}, {}, {}
+  state.loading, state.failed, state.wanted, state.shown = {}, {}, {}, {}
   state.pruned, state.sent, state.used = false, {}, 0
   cell_ratio = nil
 end

@@ -206,13 +206,25 @@ describe('printings', function()
         data = { card('Lightning Bolt', 'm10', '146'), card('Lightning Bolt', 'lea', '161') },
       },
     })
-    local shown
+    local shown, image_args
+    -- The printing's own image, as if downloaded.
+    local image = require('scryvim.image')
+    local get, send = image.get, image._send
+    local file = vim.fn.tempname() .. '.png'
+    vim.fn.writefile({ 'png' }, file)
+    local asked
+    image.get = function(c)
+      asked = c.image
+      return { file }
+    end
+    image._send = function() end
     require('scryvim.picker')._clear_cache()
     require('scryvim.config').setup({
       picker = {
         pick = function(items, opts)
           shown = vim.tbl_map(opts.format_item, items)
           assert.matches('LEA set', opts.preview(items[2]))
+          image_args = { opts.image(items[2], { width = 4, height = 40 }, 'test') }
           opts.on_choose({ items[2] })
         end,
       },
@@ -223,7 +235,16 @@ describe('printings', function()
     assert(vim.wait(3000, function()
       return shown ~= nil
     end))
+    image.get, image._send = get, send
+    image._reset()
     assert.matches('^%* %(M10%) 146', shown[1])
+    -- The image is the chosen printing's, below its set line.
+    assert.are.equal('front/a/b/lea-161.jpg', asked)
+    local lines, hls = image_args[1], image_args[2]
+    assert.matches('^%*%*%(LEA%) 161%*%* LEA set', lines[1])
+    assert.are.equal('', lines[2])
+    assert.are.equal(image.PLACEHOLDER, vim.fn.strcharpart(lines[3], 0, 1))
+    assert.are.equal(2, hls[1][1], 'highlights start on the image row')
     assert.are.same({ 'Deck', '4 lightning bolt (LEA) 161 *F*' }, vim.api.nvim_buf_get_lines(buf, 0, -1, false))
     vim.api.nvim_buf_delete(buf, { force = true })
     require('scryvim.config').setup()

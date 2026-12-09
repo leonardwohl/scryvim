@@ -3,6 +3,7 @@
 --- <Tab>, add them with <CR>.
 local colors = require('scryvim.colors')
 local icons = require('scryvim.icons')
+local image = require('scryvim.image')
 
 local M = {}
 
@@ -37,6 +38,8 @@ end
 M.LIST_ROWS = 8
 -- The stacked list never shrinks below this to fit a long card.
 M.MIN_LIST_ROWS = 3
+-- Preview rows a card image leaves for the text around it.
+M.IMAGE_TEXT_ROWS = 4
 
 --- Window configs for the list and preview: side by side when there is room,
 --- else the preview below the list. Sizes include the borders.
@@ -88,6 +91,11 @@ end
 --- `opts.title` replaces the title made from `opts.prompt`, `opts.hint` the
 --- key hints in the footer, and `opts.single` turns marking off, so <CR>
 --- always chooses the card under the cursor.
+---
+--- In a terminal with images (see image.lua), `opts.image(card, size,
+--- owner)` gives the preview's lines and their highlights for a card shown as its
+--- image in `size` cells, or nil to show `opts.preview`'s text, as while
+--- the image downloads.
 function M.pick(items, opts)
   local origin = vim.api.nvim_get_current_win()
   items = vim.list_extend({}, items)
@@ -107,6 +115,8 @@ function M.pick(items, opts)
   colors.highlight_buf(list_buf, opts.color)
   highlight_in_deck(list_buf, 0, items, opts.in_deck)
   local preview_buf = scratch({})
+  -- Who shows images here, to image.lua.
+  local owner = 'results.' .. list_buf
 
   local marked = {} -- row -> extmark id
   local count = 0
@@ -151,17 +161,35 @@ function M.pick(items, opts)
     vim.api.nvim_win_set_config(preview_win, pc)
   end
 
+  -- The cells a card image may take: the preview's width, a column spare
+  -- so it doesn't wrap, and its height in the default layout, short of a
+  -- few rows for the text around the image. Stacked, the preview then
+  -- grows to fit that text.
+  local function image_size()
+    if not opts.image or not image.enabled() then
+      return nil
+    end
+    local _, pc = M.layout()
+    return { width = pc.width - 1, height = math.max(1, pc.height - M.IMAGE_TEXT_ROWS), max = 1 }
+  end
+
   local shown
-  local function show_preview()
+  local function show_preview(force)
     local row = vim.api.nvim_win_get_cursor(list_win)[1]
-    if row == shown or not vim.api.nvim_buf_is_valid(preview_buf) then
+    if (row == shown and force ~= true) or not vim.api.nvim_buf_is_valid(preview_buf) then
       return
     end
     shown = row
-    local text = opts.preview(items[row])
+    local size = image_size()
+    local lines, hls
+    if size then
+      lines, hls = opts.image(items[row], size, owner)
+    end
+    lines = lines or vim.split(opts.preview(items[row]), '\n', { plain = true })
     vim.bo[preview_buf].modifiable = true
-    vim.api.nvim_buf_set_lines(preview_buf, 0, -1, false, vim.split(text, '\n', { plain = true }))
+    vim.api.nvim_buf_set_lines(preview_buf, 0, -1, false, lines)
     vim.bo[preview_buf].modifiable = false
+    image.highlight(preview_buf, hls)
     -- Treesitter directly rather than filetype=markdown, which would run
     -- markdown ftplugins and autocmds on every redraw.
     pcall(vim.treesitter.start, preview_buf, 'markdown')
@@ -170,13 +198,24 @@ function M.pick(items, opts)
     fit()
   end
 
+  -- Show the image once the card under the cursor has it.
   local closed = false
+  local unsubscribe_images = opts.image
+      and image.on_ready(vim.schedule_wrap(function()
+        if not closed then
+          show_preview(true)
+        end
+      end))
+    or function() end
+
   local function close()
     if closed then
       return
     end
     closed = true
     pcall(vim.api.nvim_del_augroup_by_name, 'scryvim.results.' .. list_buf)
+    unsubscribe_images()
+    image.release(owner)
     for _, win in ipairs({ list_win, preview_win }) do
       if vim.api.nvim_win_is_valid(win) then
         vim.api.nvim_win_close(win, true)
@@ -282,6 +321,10 @@ function M.pick(items, opts)
   vim.api.nvim_create_autocmd('VimResized', {
     group = group,
     callback = function()
+      image.resized()
+      if opts.image and image.enabled() then
+        show_preview(true)
+      end
       -- Twice: the first sizes the preview, the second measures the card
       -- at its new width.
       fit()

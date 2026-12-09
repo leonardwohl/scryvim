@@ -187,27 +187,10 @@ local function tag_lines(card)
   return { '', '---', '', line }
 end
 
---- The card's image as placeholder lines and their highlights, for a pane
---- of `size`, followed by the bans and restrictions the image doesn't
---- show. Nil while the image downloads or when there is none, so the
---- card's text shows instead.
 local function image_lines(card, size)
-  if not size then
-    return nil
+  if size then
+    return image.card(card, size)
   end
-  local files = image.get(card)
-  if not files then
-    return nil
-  end
-  local out, hls = image.placeholders(files, size.width, size.height)
-  if not out then
-    return nil
-  end
-  local legality = render.legality(card)
-  if legality then
-    vim.list_extend(out, { '', legality })
-  end
-  return out, hls
 end
 
 --- The pane text for line `row` (1-based) of `lines`, passed to `cb` as a
