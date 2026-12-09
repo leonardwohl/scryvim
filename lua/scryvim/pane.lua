@@ -4,12 +4,15 @@
 --- the deck cards it counts, a mana symbols line each type's share, and
 --- a cards line every deck card.
 --- Below a nonland card are its odds of being cast on curve, and below
---- every card its oracle tags.
+--- every card its oracle tags. In a terminal with images (see image.lua)
+--- the card's image replaces its text, and what the image doesn't show,
+--- such as bans, the odds and the tags, follows below it.
 local colors = require('scryvim.colors')
 local config = require('scryvim.config')
 local count = require('scryvim.count')
 local curve = require('scryvim.curve')
 local data = require('scryvim.data')
+local image = require('scryvim.image')
 local parse = require('scryvim.parse')
 local render = require('scryvim.render')
 local symbols = require('scryvim.symbols')
@@ -33,7 +36,7 @@ local auto = {} ---@type table<integer, table>
 -- Set while narrowing closes a pane, so it isn't taken as closed by hand.
 local hiding = false
 local group
-local unsubscribe, unsubscribe_tags
+local unsubscribe, unsubscribe_tags, unsubscribe_images
 
 local function by_count(a, b)
   if a.count ~= b.count then
@@ -184,13 +187,39 @@ local function tag_lines(card)
   return { '', '---', '', line }
 end
 
+--- The card's image as placeholder lines and their highlights, for a pane
+--- of `size`, followed by the bans and restrictions the image doesn't
+--- show. Nil while the image downloads or when there is none, so the
+--- card's text shows instead.
+local function image_lines(card, size)
+  if not size then
+    return nil
+  end
+  local files = image.get(card)
+  if not files then
+    return nil
+  end
+  local out, hls = image.placeholders(files, size.width, size.height)
+  if not out then
+    return nil
+  end
+  local legality = render.legality(card)
+  if legality then
+    vim.list_extend(out, { '', legality })
+  end
+  return out, hls
+end
+
 --- The pane text for line `row` (1-based) of `lines`, passed to `cb` as a
 --- list of lines; nil leaves the pane as it is. `cb` may run later, when a
---- count needs Scryfall.
+--- count needs Scryfall. With `opts.image`, the pane's size, a card shows
+--- as its image when it has been downloaded, and `cb` also gets the
+--- image's highlights (see `image.placeholders`).
 ---@param lines string[]
 ---@param row integer
----@param cb fun(text: string[]|nil)
-function M.content(lines, row, cb)
+---@param cb fun(text: string[]|nil, highlights?: table[])
+---@param opts? { image?: { width: integer, height: integer } }
+function M.content(lines, row, cb, opts)
   local line = lines[row] or ''
   local parsed = parse.parse(line)
   local query, label = parsed.query, parsed.label
@@ -207,9 +236,10 @@ function M.content(lines, row, cb)
     if not card then
       return cb({ '*Unknown card: ' .. parsed.name .. '*' })
     end
-    local out = vim.split(render.markdown(card, { spacious = true }), '\n', { plain = true })
+    local out, hls = image_lines(card, opts and opts.image)
+    out = out or vim.split(render.markdown(card, { spacious = true }), '\n', { plain = true })
     vim.list_extend(out, curve_lines(card, count.entries(lines, data.get)))
-    return cb(vim.list_extend(out, tag_lines(card)))
+    return cb(vim.list_extend(out, tag_lines(card)), hls)
   end
 
   local entries = count.entries(lines, data.get)
@@ -242,11 +272,12 @@ local function valid(pane)
   return pane ~= nil and vim.api.nvim_win_is_valid(pane.win) and vim.api.nvim_buf_is_valid(pane.buf)
 end
 
-local function show(pane, text)
+local function show(pane, text, hls)
   vim.bo[pane.buf].modifiable = true
   vim.api.nvim_buf_set_lines(pane.buf, 0, -1, false, text)
   vim.bo[pane.buf].modifiable = false
   colors.highlight_buf(pane.buf, config.get().colors)
+  image.highlight(pane.buf, hls)
   vim.api.nvim_win_set_cursor(pane.win, { 1, 0 })
 end
 
@@ -262,11 +293,17 @@ function M.refresh()
   local generation = pane.generation
   pane.tick = vim.b[buf].changedtick
   local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-  M.content(lines, vim.api.nvim_win_get_cursor(0)[1], function(text)
+  local size = image.enabled()
+    and {
+      -- A column spare, so an image as wide as the pane doesn't wrap.
+      width = vim.api.nvim_win_get_width(pane.win) - 1,
+      height = vim.api.nvim_win_get_height(pane.win),
+    }
+  M.content(lines, vim.api.nvim_win_get_cursor(0)[1], function(text, hls)
     if text and valid(pane) and pane.generation == generation then
-      show(pane, text)
+      show(pane, text, hls)
     end
-  end)
+  end, { image = size or nil })
 end
 
 -- After an edit, wait like count lines do, so half-typed card names and
@@ -294,7 +331,8 @@ local function forget(tab)
     pcall(vim.api.nvim_del_augroup_by_id, group)
     unsubscribe()
     unsubscribe_tags()
-    group, unsubscribe, unsubscribe_tags = nil, nil, nil
+    unsubscribe_images()
+    group, unsubscribe, unsubscribe_tags, unsubscribe_images = nil, nil, nil, nil
   end
 end
 
@@ -303,6 +341,21 @@ local function setup_autocmds()
   vim.api.nvim_create_autocmd({ 'CursorMoved', 'CursorMovedI', 'BufEnter', 'TextChanged', 'TextChangedI' }, {
     group = group,
     callback = schedule,
+  })
+  -- Images are sized to the pane, and the cell size can change with the
+  -- font.
+  vim.api.nvim_create_autocmd('VimResized', {
+    group = group,
+    callback = image.resized,
+  })
+  vim.api.nvim_create_autocmd('WinResized', {
+    group = group,
+    callback = function()
+      local pane = panes[vim.api.nvim_get_current_tabpage()]
+      if valid(pane) and vim.tbl_contains(vim.v.event.windows or {}, pane.win) then
+        schedule()
+      end
+    end,
   })
   vim.api.nvim_create_autocmd('WinClosed', {
     group = group,
@@ -343,6 +396,7 @@ local function setup_autocmds()
   end
   unsubscribe = data.on_ready(vim.schedule_wrap(redraw))
   unsubscribe_tags = tags.on_ready(vim.schedule_wrap(redraw))
+  unsubscribe_images = image.on_ready(vim.schedule_wrap(redraw))
 end
 
 --- Whether the current tab has a preview pane.

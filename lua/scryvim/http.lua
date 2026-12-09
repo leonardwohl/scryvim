@@ -204,12 +204,15 @@ function M.get_json(url, cb, opts)
   end, opts and opts.first)
 end
 
---- Download `url` to `path`. `cb(err)` runs on the main loop.
+--- Download `url` to `path`. `cb(err)` runs on the main loop. With
+--- `opts.wanted`, the download is dropped unsent (`cb(M.DROPPED)`) if it
+--- returns false by the time its turn comes.
 ---@param url string
 ---@param path string
 ---@param cb fun(err: string|nil)
-function M.download(url, path, cb)
-  throttle(url, function()
+---@param opts? { wanted?: fun(): boolean }
+function M.download(url, path, cb, opts)
+  local function send()
     M._system(
       curl(url, { '--compressed', '-o', path, '-w', '%{http_code}' }),
       vim.schedule_wrap(function(res)
@@ -224,6 +227,11 @@ function M.download(url, path, cb)
         cb(nil)
       end)
     )
+  end
+  throttle(url, send, opts and opts.wanted, function()
+    vim.schedule(function()
+      cb(M.DROPPED)
+    end)
   end)
 end
 

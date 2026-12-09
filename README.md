@@ -8,7 +8,7 @@ Build Magic: The Gathering decks in plain-text decklists in Neovim, backed by [S
 - **Search** Scryfall from a popup and insert the cards you pick.
 - **Live counts** in the deck: `// Removal (otag:removal)` shows as `// [12] Removal (otag:removal)`.
 - **Sort** by mana value, with lands after spells.
-- **Preview pane** that follows the cursor and shows each card's odds of being cast on curve, and optionally its oracle tags.
+- **Preview pane** that follows the cursor and shows each card, as its image in kitty, Ghostty or rex, with its odds of being cast on curve, and optionally its oracle tags.
 - **Statusline** text with the deck's size and mana symbols, plus a lualine component.
 - **Deck pages**: a Markdown file of card images to commit next to the deck, so decks and their diffs read as cards on GitHub.
 
@@ -153,6 +153,8 @@ Decklists are tall and narrow, so a pane on the right follows the cursor. On a c
 
 It opens on its own when the editor is at least 100 columns wide, and closes when it gets narrower. Set `pane = { auto_open = false }` to only open it with `:Scryvim pane`.
 
+In a terminal that can show images, the pane shows the card's image instead of its text, with both faces side by side for a double-faced card. Bans, the on-curve odds and the tags, which the image doesn't show, stay below it. This works in kitty, Ghostty and terminals built on Ghostty such as rex, which draw images with the Kitty graphics protocol's Unicode placeholders. Images also need `termguicolors`, and inside tmux, `set -g allow-passthrough on`. Each card's image downloads from Scryfall the first time the pane shows it, about 0.5 MB, and is kept in the cache, which holds at most 200 MB. The pane shows the text until the image arrives. Images are on by default in terminals scryvim recognizes. Set `pane = { images = true }` to turn them on in another terminal that supports placeholders, or `false` to keep the text.
+
 Oracle tags are off by default. Scryfall's card data has no tags, so they come from a separate tag list (about 23 MB) that Scryfall doesn't document as a public API. Set `pane = { tags = true }` to show them: the first card the pane shows then downloads the list, and it refreshes once a week like the card data.
 
 The on-curve odds follow Frank Karsten's hypergeometric model, without mulligans. Sources are lands, plus mana creatures and rocks that cost less than the card. A dual land counts for either color but pays only one symbol, and fetch lands count as every color.
@@ -206,7 +208,7 @@ Everything works without configuration. To change something, set `vim.g.scryvim`
   open          = 'auto',             -- :Scryvim open: 'browser', or 'copy' the link; 'auto' copies over SSH
   search        = { max_pages = 3, prefill = true }, -- 175 cards per page; prompt starts with your last search
   hover         = { max_width = 60 }, -- 0 for no limit
-  pane          = { width = 50, auto_open = true, min_columns = 100, tags = false },
+  pane          = { width = 50, auto_open = true, min_columns = 100, tags = false, images = 'auto' },
   render        = { on_save = false, columns = 5, width = 140 }, -- deck pages
   cache_dir     = vim.fn.stdpath('cache') .. '/scryvim',
 }

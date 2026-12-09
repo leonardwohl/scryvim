@@ -37,15 +37,15 @@ describe('pane', function()
     assert.are.same(want, pane_lines())
   end
 
-  local function content(row)
-    local out, done = nil, false
-    pane.content(DECK, row, function(text)
-      out, done = text, true
-    end)
+  local function content(row, opts)
+    local out, hls, done = nil, nil, false
+    pane.content(DECK, row, function(text, h)
+      out, hls, done = text, h, true
+    end, opts)
     vim.wait(1000, function()
       return done
     end, 10)
-    return out
+    return out, hls
   end
 
   setup(function()
@@ -301,6 +301,100 @@ describe('pane', function()
       resize(160)
       resize(80)
       assert.is_false(pane.is_open())
+    end)
+  end)
+
+  describe('with card images', function()
+    local image = require('scryvim.image')
+    local get, send, ratio = image.get, image._send, image.cell_ratio
+    local sent, file
+
+    before_each(function()
+      image._reset()
+      sent = {}
+      image._send = function(data)
+        sent[#sent + 1] = data
+      end
+      image.cell_ratio = function()
+        return 0.5
+      end
+      file = vim.fn.tempname() .. '.png'
+      vim.fn.writefile({ 'png' }, file)
+      image.get = function(card)
+        assert.are.equal('Lightning Bolt', card.name)
+        return { file }
+      end
+    end)
+
+    after_each(function()
+      image.get, image._send, image.cell_ratio = get, send, ratio
+      image._reset()
+    end)
+
+    it('shows the image in place of the card text, and keeps the odds and tags', function()
+      local out, hls = content(3, { image = { width = 20, height = 40 } })
+      -- 20 columns of a card at a 1:2 cell are 14 rows.
+      assert.are.equal(14, #hls)
+      for row = 1, 14 do
+        assert.are.equal(20, vim.fn.strwidth(out[row]))
+        assert.are.equal(image.PLACEHOLDER, vim.fn.strcharpart(out[row], 0, 1))
+      end
+      assert.are.same(
+        { '', '---', '', 'On curve (turn 1): 100% on the play, 100% on the draw' },
+        vim.list_slice(out, 15, 18)
+      )
+      assert.are.equal('Oracle tags: burn, removal', out[#out])
+      assert.truthy(sent[1]:find('a=t,f=100,t=d', 1, true))
+    end)
+
+    it('keeps bans and restrictions, which the image does not show', function()
+      local data = require('scryvim.data')
+      local orig = data.get
+      data.get = function(name)
+        local card = orig(name)
+        return card and vim.tbl_extend('force', card, { legalities = { vintage = 'restricted' } })
+      end
+      local out = content(3, { image = { width = 20, height = 40 } })
+      data.get = orig
+      assert.are.same({ '', '**Restricted** in Vintage', '', '---' }, vim.list_slice(out, 15, 18))
+    end)
+
+    it('shows the text while the image downloads, or without the pane size', function()
+      local out = content(3)
+      assert.are.equal('**Lightning Bolt**  {R}', out[1])
+      image.get = function()
+        return nil
+      end
+      local hls
+      out, hls = content(3, { image = { width = 20, height = 40 } })
+      assert.are.equal('**Lightning Bolt**  {R}', out[1])
+      assert.is_nil(hls)
+    end)
+
+    it('colors the placeholders in the open pane with the image id', function()
+      local g = vim.g.scryvim
+      vim.g.scryvim = vim.tbl_extend('force', g, { pane = { tags = true, images = true } })
+      local tgc = vim.o.termguicolors
+      vim.o.termguicolors = true
+      vim.api.nvim_win_set_cursor(0, { 3, 0 })
+      pane.open()
+      local ok, err = pcall(function()
+        vim.wait(1000, function()
+          return (pane_lines() or {})[1] ~= nil and pane_lines()[1]:find(image.PLACEHOLDER, 1, true) == 1
+        end, 10)
+        local pbuf
+        for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+          if vim.api.nvim_win_get_buf(win) ~= buf then
+            pbuf = vim.api.nvim_win_get_buf(win)
+          end
+        end
+        local marks = vim.api.nvim_buf_get_extmarks(pbuf, image.ns, 0, -1, { details = true })
+        assert.is_true(#marks > 0)
+        local id = tonumber(sent[1]:match('i=(%d+)'))
+        assert.are.equal(id, vim.api.nvim_get_hl(0, { name = marks[1][4].hl_group }).fg)
+      end)
+      vim.g.scryvim, vim.o.termguicolors = g, tgc
+      assert(ok, err)
     end)
   end)
 end)
