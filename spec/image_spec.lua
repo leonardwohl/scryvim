@@ -128,6 +128,21 @@ describe('image', function()
       assert.are.equal(3, #calls)
     end)
 
+    it("keeps each owner's queued downloads apart", function()
+      local calls = {}
+      http.download = function(url, path, cb, opts)
+        calls[#calls + 1] = { cb = cb, wanted = opts.wanted }
+      end
+      image.get({ image = 'front/a/b/one.jpg' }, 'picker')
+      image.get({ image = 'front/a/b/two.jpg' })
+      assert.is_true(calls[1].wanted(), 'the pane moving on keeps the picker card')
+      image.get({ image = 'front/a/b/three.jpg' }, 'picker')
+      assert.is_false(calls[1].wanted())
+      assert.is_true(calls[2].wanted())
+      image.release('picker')
+      assert.is_false(calls[3].wanted(), 'a closed picker wants nothing')
+    end)
+
     it('remembers a failed download instead of retrying', function()
       local n = 0
       http.download = function(_, _, cb)
@@ -146,6 +161,38 @@ describe('image', function()
 
     it('is nil with an error for a card without an image', function()
       assert.are.same({ nil, 'no image' }, { image.get({ name = 'X' }) })
+    end)
+  end)
+
+  describe('card', function()
+    it('is the image and the bans, or nil while downloading', function()
+      local file = png()
+      local get = image.get
+      local ready = false
+      image.get = function(_, owner)
+        assert.are.equal('picker', owner)
+        return ready and { file } or nil
+      end
+      local card = { image = 'x.jpg', legalities = { modern = 'banned' } }
+      assert.is_nil(image.card(card, { width = 4, height = 40 }, 'picker'))
+      ready = true
+      local lines, hls = image.card(card, { width = 4, height = 40 }, 'picker')
+      image.get = get
+      assert.are.equal(5, #lines)
+      assert.are.equal('', lines[4])
+      assert.matches('Banned', lines[5])
+      assert.are.equal(3, #hls)
+    end)
+
+    it('may take all of the height', function()
+      local file = png()
+      local get = image.get
+      image.get = function()
+        return { file }
+      end
+      local lines = image.card({ image = 'x.jpg' }, { width = 100, height = 20, max = 1 })
+      image.get = get
+      assert.are.equal(20, #lines)
     end)
   end)
 
@@ -238,6 +285,21 @@ describe('image', function()
       -- Shown again, it is sent again.
       image.placeholders({ a }, 4, 40)
       assert.truthy(sent[3]:find('a=t,', 1, true))
+    end)
+
+    it('keeps the images another owner shows', function()
+      local keep = image.KEEP
+      image.KEEP = 1
+      local a, b, c = png(), png(), png()
+      image.placeholders({ a }, 4, 40)
+      local id = sent[1]:match('i=(%d+)')
+      image.placeholders({ b }, 4, 40, 'picker')
+      image.placeholders({ c }, 4, 40, 'picker')
+      image.KEEP = keep
+      local all = table.concat(sent)
+      assert.is_nil(all:find('a=d,d=I,i=' .. id .. ',', 1, true), "the pane's image stays")
+      local b_id = sent[2]:match('i=(%d+)')
+      assert.truthy(all:find('a=d,d=I,i=' .. b_id .. ',', 1, true))
     end)
 
     it('is nil when a file is gone', function()

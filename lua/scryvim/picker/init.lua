@@ -2,6 +2,7 @@
 local build = require('scryvim.build')
 local config = require('scryvim.config')
 local http = require('scryvim.http')
+local image = require('scryvim.image')
 local parse = require('scryvim.parse')
 local progress = require('scryvim.progress')
 local render = require('scryvim.render')
@@ -364,6 +365,7 @@ function M.search(query)
       return M.format_item(card, in_deck)
     end,
     preview = render.markdown,
+    image = image.card,
     on_choose = function(chosen)
       if vim.api.nvim_buf_is_valid(bufnr) and #chosen > 0 then
         M.insert(bufnr, row, chosen)

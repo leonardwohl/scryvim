@@ -274,4 +274,83 @@ describe('results popup', function()
     assert.are.same(list, list2)
     assert.are.same(preview, preview2)
   end)
+  describe('with card images', function()
+    local image = require('scryvim.image')
+    local enabled, on_ready = image.enabled, image.on_ready
+    local ready, subscribers
+
+    before_each(function()
+      -- Let closes that earlier popups scheduled run first: one moves to
+      -- its origin window, which would close this popup too.
+      vim.wait(20)
+      ready, subscribers = {}, {}
+      image.enabled = function()
+        return true
+      end
+      image.on_ready = function(fn)
+        subscribers[#subscribers + 1] = fn
+        return function()
+          subscribers[#subscribers] = nil
+        end
+      end
+    end)
+
+    after_each(function()
+      image.enabled, image.on_ready = enabled, on_ready
+    end)
+
+    local function open_with_images(sizes)
+      return results.pick(ITEMS, {
+        prompt = 'Scryfall: test',
+        format_item = function(card)
+          return card.name
+        end,
+        preview = function(card)
+          return 'text of ' .. card.name
+        end,
+        image = function(card, size, owner)
+          sizes[#sizes + 1] = { size = size, owner = owner }
+          if ready[card.name] then
+            return { 'image of ' .. card.name, '', 'bans' }, { { 0, 0, 3, 'Normal' } }
+          end
+        end,
+        on_choose = function() end,
+      })
+    end
+
+    it('shows the image of the card under the cursor, once it arrives', function()
+      local sizes = {}
+      ready['Counterspell'] = true
+      local ui = open_with_images(sizes)
+      assert.are.equal('text of Lightning Bolt', preview_text(ui))
+      local _, pc = results.layout()
+      assert.are.same({ width = pc.width - 1, height = pc.height - results.IMAGE_TEXT_ROWS, max = 1 }, sizes[1].size)
+      feed('j')
+      assert.are.equal('image of Counterspell\n\nbans', preview_text(ui))
+      assert.are.equal(1, #vim.api.nvim_buf_get_extmarks(ui.preview_buf, image.ns, 0, -1, {}))
+      feed('k')
+      assert.are.equal(0, #vim.api.nvim_buf_get_extmarks(ui.preview_buf, image.ns, 0, -1, {}))
+      ready['Lightning Bolt'] = true
+      assert.are.equal(1, #subscribers)
+      subscribers[1]()
+      assert(vim.wait(1000, function()
+        return preview_text(ui) == 'image of Lightning Bolt\n\nbans'
+      end))
+      vim.api.nvim_win_close(ui.list_win, true)
+      assert(vim.wait(1000, function()
+        return #subscribers == 0
+      end))
+    end)
+
+    it('shows text when images are off', function()
+      image.enabled = function()
+        return false
+      end
+      ready['Lightning Bolt'] = true
+      local sizes = {}
+      local ui = open_with_images(sizes)
+      assert.are.equal('text of Lightning Bolt', preview_text(ui))
+      assert.are.equal(0, #sizes)
+    end)
+  end)
 end)

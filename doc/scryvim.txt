@@ -300,7 +300,8 @@ with one, the cursor jumps there. On a card line,
     first, with each printing's set code, number, set name and release
     date; the line's current printing is marked `*`. It uses the same
     picker as search (see `picker` in |scryvim-config|), and the preview
-    shows the set and rarity above the card. Like search, it stops after
+    shows the set and rarity above the card, or above that printing's
+    image (|scryvim-images|). Like search, it stops after
     `search.max_pages` pages of 175, so cards with over 500 printings,
     such as basic lands, list only the newest.
 
@@ -451,7 +452,7 @@ rex, support them. Images also need 'termguicolors', since the image id is
 the placeholders' color. Inside tmux, add `set -g allow-passthrough on` to
 tmux.conf. WezTerm and terminals without placeholders keep the text.
 
-`pane.images` chooses:
+`pane.images` chooses, for the pane and the popups:
 
     'auto'      on in kitty, Ghostty and rex, as told by `$TERM_PROGRAM`,
                 `$TERM`, `$KITTY_WINDOW_ID` or `$GHOSTTY_RESOURCES_DIR`
@@ -459,7 +460,13 @@ tmux.conf. WezTerm and terminals without placeholders keep the text.
     true        on in any terminal; for one scryvim doesn't recognize
     false       off; the pane shows the card's text
 
-The first time the pane shows a card, its image (Scryfall's PNG, about
+The built-in search popup (|:Scryvim-search|, `picker = 'buffer'`) and
+|:Scryvim-printing| in it show the image of the card under the cursor in
+their preview the same way, with its bans below. The printing picker
+shows that printing's own image, below its set, date and rarity. Fuzzy
+pickers keep the text.
+
+The first time the pane or a popup shows a card, its image (Scryfall's PNG, about
 0.5 MB) downloads into `images/` in `cache_dir`, and the pane shows the
 text until it arrives. Without `auto_download` images are never
 downloaded. Downloads of cards the cursor has already left are dropped.

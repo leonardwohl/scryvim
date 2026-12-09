@@ -8,6 +8,7 @@
 local build = require('scryvim.build')
 local config = require('scryvim.config')
 local http = require('scryvim.http')
+local image = require('scryvim.image')
 local parse = require('scryvim.parse')
 local render = require('scryvim.render')
 
@@ -214,6 +215,19 @@ function M.format_item(card, current)
   return ('%s %-16s %-40s %s'):format(mark, code(card), card.set_name or '', card.released_at or '')
 end
 
+--- The preview's first line: the printing's set code and number, set
+--- name, release date and rarity.
+---@param card table
+---@return string
+function M.info(card)
+  return ('**%s** %s · %s%s'):format(
+    code(card),
+    card.set_name or '',
+    card.released_at or '',
+    card.rarity and (' · ' .. card.rarity) or ''
+  )
+end
+
 --- `line` with its printing set to `card`'s, keeping the count, `SB:` and
 --- anything after an old set code and number (such as `*F*`).
 ---@param line string
@@ -283,13 +297,15 @@ function M.pick(bufnr, row)
         return M.format_item(card)
       end,
       preview = function(card)
-        local info = ('**%s** %s · %s%s'):format(
-          code(card),
-          card.set_name or '',
-          card.released_at or '',
-          card.rarity and (' · ' .. card.rarity) or ''
-        )
-        return info .. '\n\n' .. render.markdown(card)
+        return M.info(card) .. '\n\n' .. render.markdown(card)
+      end,
+      -- This printing's image, below the same line.
+      image = function(card, size, owner)
+        local lines, hls = image.card(card, size, owner)
+        if not lines then
+          return nil
+        end
+        return vim.list_extend({ M.info(card), '' }, lines), image.shift(hls, 2)
       end,
       on_choose = function(chosen)
         local card = chosen[1]
