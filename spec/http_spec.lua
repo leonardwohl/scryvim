@@ -108,6 +108,26 @@ describe('http', function()
     assert.is_true(calls[2].t - calls[1].t < 900)
   end)
 
+  it('drops a queued download that is no longer wanted', function()
+    respond('200')
+    local errs = {}
+    local function queue(name, wanted)
+      http.download('https://cards.scryfall.io/png/' .. name, vim.fn.tempname(), function(e)
+        errs[name] = e or 'ok'
+      end, { wanted = wanted })
+    end
+    queue('a')
+    queue('b', function()
+      return false
+    end)
+    queue('c')
+    assert(vim.wait(3000, function()
+      return errs.c ~= nil
+    end))
+    assert.are.same({ a = 'ok', b = http.DROPPED, c = 'ok' }, errs)
+    assert.are.equal(2, #calls)
+  end)
+
   it('holds the queue after a 429', function()
     local orig_notify, orig_backoff = vim.notify, http.BACKOFF_MS
     vim.notify = function() end

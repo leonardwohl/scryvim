@@ -236,7 +236,9 @@ with one, the cursor jumps there. On a card line,
       with more room: a rule under the type line and a blank line
       between abilities, below a nonland card its odds of being cast
       on curve (|scryvim-on-curve|), and with `pane.tags` on, the card's
-      Scryfall oracle tags, the names `otag:` takes (|scryvim-tags|),
+      Scryfall oracle tags, the names `otag:` takes (|scryvim-tags|).
+      In a terminal that shows images, the card's image takes the
+      place of its text (|scryvim-images|),
     - on a count line (|scryvim-count-lines|), the total and the cards it
       counts, most copies first,
     - on a `// count mana symbols` line, the totals and each type's share
@@ -378,7 +380,8 @@ wins. `setup()` is optional. Defaults: >lua
                         prefill = true },  -- prompt starts with last search
       hover         = { max_width = 60 },  -- columns; 0 for no limit
       pane          = { width = 50, auto_open = true, min_columns = 100,
-                        tags = false }, -- see |scryvim-tags|
+                        tags = false,     -- see |scryvim-tags|
+                        images = 'auto' }, -- see |scryvim-images|
       render        = { on_save = false, -- see |scryvim-render|
                         columns = 5,       -- cards per row
                         width = 140 },     -- image width in pixels
@@ -431,6 +434,37 @@ ready. Like the card data, the list is refreshed in the background after
 `auto_download` it is only fetched by |:Scryvim-update|. A failed download
 is not retried until then; the pane and |:checkhealth| show the error. With
 `pane.tags` off (the default) the list is never downloaded.
+
+                                                          *scryvim-images*
+Card images ~
+
+In a terminal that can show images, |:Scryvim-pane| shows a card's image
+in place of its text, sized to the pane's width and at most 60% of its
+height. A double-faced card shows both faces side by side. Bans and
+restrictions, the odds on curve and the oracle tags, which the image
+doesn't show, follow below it.
+
+The images are drawn with the Kitty graphics protocol's Unicode
+placeholders: to Neovim they are ordinary characters, so they scroll and
+close with the pane. kitty, Ghostty and terminals built on Ghostty, such as
+rex, support them. Images also need 'termguicolors', since the image id is
+the placeholders' color. Inside tmux, add `set -g allow-passthrough on` to
+tmux.conf. WezTerm and terminals without placeholders keep the text.
+
+`pane.images` chooses:
+
+    'auto'      on in kitty, Ghostty and rex, as told by `$TERM_PROGRAM`,
+                `$TERM`, `$KITTY_WINDOW_ID` or `$GHOSTTY_RESOURCES_DIR`
+                (the default)
+    true        on in any terminal; for one scryvim doesn't recognize
+    false       off; the pane shows the card's text
+
+The first time the pane shows a card, its image (Scryfall's PNG, about
+0.5 MB) downloads into `images/` in `cache_dir`, and the pane shows the
+text until it arrives. Without `auto_download` images are never
+downloaded. Downloads of cards the cursor has already left are dropped.
+When the images pass 200 MB, the ones shown least recently are deleted.
+|:checkhealth| reports whether images are on and how much they take.
 
                                                           *scryvim-render*
 Deck pages ~

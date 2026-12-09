@@ -59,6 +59,23 @@ function M.check()
     end
   end
 
+  local image = require('scryvim.image')
+  if cfg.pane.images == false then
+    h.info('card images in the pane: off')
+  elseif not vim.o.termguicolors then
+    h.warn("card images in the pane need 'termguicolors'", { 'Set `vim.o.termguicolors = true`' })
+  elseif image.enabled() then
+    local info = image.info()
+    h.ok(('card images in the pane: on (%d downloaded, %.1f MB)'):format(info.count, info.bytes / 1048576))
+    if vim.env.TMUX then
+      h.info('inside tmux, images need `set -g allow-passthrough on` in tmux.conf')
+    end
+  else
+    h.info('card images in the pane: off, this terminal does not look like it supports them', {
+      'Set `pane = { images = true }` if it supports kitty graphics with Unicode placeholders',
+    })
+  end
+
   local _, name = require('scryvim.picker').adapter(cfg.picker)
   h.info('picker adapter: ' .. name)
 end
